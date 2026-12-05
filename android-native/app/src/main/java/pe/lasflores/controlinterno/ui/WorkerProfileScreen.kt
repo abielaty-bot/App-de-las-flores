@@ -30,7 +30,7 @@ import java.util.Locale
 internal fun WorkerProfileScreen(person:StaffEntity,repository:ReportRepository,onBack:()->Unit,uniformVm:UniformViewModel?=null,staffVm:StaffViewModel?=null){
     var intelligence by rememberSaveable(person.id){mutableStateOf(false)}
     androidx.activity.compose.BackHandler(enabled=intelligence){intelligence=false}
-    if(intelligence&&uniformVm!=null){UniformIntelligenceScreen(listOf(person),uniformVm,staffVm,person.id){intelligence=false};return}
+    if(intelligence&&uniformVm!=null){UniformIntelligenceScreen(listOf(person),uniformVm,staffVm,person.id,onBack={intelligence=false});return}
     var monthText by rememberSaveable(person.id){mutableStateOf(YearMonth.now().toString())}
     val month=YearMonth.parse(monthText)
     val selection=ReportSelection(ReportPeriod.MONTH,month.atDay(1),person.id)
