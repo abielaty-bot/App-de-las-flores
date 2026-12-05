@@ -49,13 +49,13 @@ object UniformDashboard {
     private fun klass(rate:Double?)=when{rate==null->"Sin evaluación";rate>=.8->"Bueno";rate>=.5->"Regular";else->"Deficiente"}
     private fun cf(range:String,expressions:List<Pair<String,Int>>,start:Int=1)="""<conditionalFormatting sqref="$range">"""+expressions.mapIndexed{i,(expr,dxf)->"""<cfRule type="expression" dxfId="$dxf" priority="${start+i}"><formula>${esc(expr)}</formula></cfRule>"""}.joinToString("")+"</conditionalFormatting>"
     private fun styles():String{
-        val fills=listOf("075638","F0F3F1","DDF4E5","FFF0CF","FCE2E3","E5E9E7","FFFFFF")
+        val fills=listOf("075638","F0F3F1","DDF4E5","FFF0CF","FCE2E3","E5E9E7","FFFFFF","E2F1E7")
         fun fill(c:String)="""<fill><patternFill patternType="solid"><fgColor rgb="FF$c"/><bgColor indexed="64"/></patternFill></fill>"""
         fun font(size:Int,bold:Boolean,color:String)="""<font>${if(bold)"<b/>" else ""}<sz val="$size"/><color rgb="FF$color"/><name val="Calibri"/></font>"""
-        fun xf(font:Int=0,fill:Int=0,num:Int=0)="""<xf numFmtId="$num" fontId="$font" fillId="$fill" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment vertical="center" horizontal="${if(font==2||num!=0)"center" else "left"}" wrapText="1"/></xf>"""
-        val xfs=listOf(xf(),xf(1,2),xf(2,2),xf(3,3),xf(3,4),xf(3,5),xf(3,6),xf(0,3),xf(0,0,10),xf(4,0,10),xf(4),xf(0,7),xf(1,2,0),xf(3),xf(0,3,10))
-        val dxfs=listOf("289C58","EAB308","DC2626","DDF4E5","FFF0CF","FCE2E3").joinToString(""){"<dxf>"+fill(it)+"</dxf>"}
-        return """<styleSheet xmlns="$ns"><fonts count="5">${font(11,false,"183B2C")}${font(11,true,"FFFFFF")}${font(18,true,"FFFFFF")}${font(16,true,"075638")}${font(11,false,"2454AA")}</fonts><fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.joinToString(""){fill(it)}}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.size}">${xfs.joinToString("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="6">$dxfs</dxfs></styleSheet>"""
+        fun xf(font:Int=0,fill:Int=0,num:Int=0)="""<xf numFmtId="$num" fontId="$font" fillId="$fill" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment vertical="center" horizontal="${if(font==2||font in 5..12||num!=0)"center" else "left"}" wrapText="1"/></xf>"""
+        val xfs=listOf(xf(),xf(1,2),xf(2,2),xf(3,3),xf(3,4),xf(3,5),xf(3,6),xf(0,3),xf(0,0,10),xf(4,0,10),xf(4),xf(0,7),xf(1,2,0),xf(3),xf(0,3,10),xf(5,9),xf(5,3),xf(6,4),xf(7,5),xf(8,6),xf(9,3),xf(10,4),xf(11,5),xf(12,6))
+        val dxfs=listOf("209653","E5A518","D84B4B","D8F2E0","FFF0CF","FADDE0").joinToString(""){"<dxf>"+fill(it)+"</dxf>"}
+        return """<styleSheet xmlns="$ns"><fonts count="13">${font(11,false,"172C25")}${font(11,true,"FFFFFF")}${font(23,true,"FFFFFF")}${font(16,true,"075638")}${font(11,false,"165DB5")}${font(11,true,"172C25")}${font(11,true,"08743D")}${font(11,true,"A66C00")}${font(11,true,"B62732")}${font(30,true,"172C25")}${font(30,true,"08743D")}${font(30,true,"A66C00")}${font(30,true,"B62732")}</fonts><fills count="10"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.joinToString(""){fill(it)}}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.size}">${xfs.joinToString("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="6">$dxfs</dxfs></styleSheet>"""
     }
     fun write(rows:List<UniformReportRow>,period:String,output:OutputStream){
         require(rows.size<=10000)
@@ -72,7 +72,7 @@ object UniformDashboard {
                 val n=i+6; val rate=r.rate
                 append(row(n,buildString{
                     append(cell("A$n",r.person.name));append(cell("B$n",r.person.role))
-                    append(cell("C$n",r.ok));append(cell("D$n",r.bad))
+                    append(cell("C$n",r.ok,10));append(cell("D$n",r.bad,10))
                     append(formula("E$n","C$n+D$n",r.total))
                     append(formula("F$n","IF(E$n=0,\"\",C$n/E$n)",rate,8))
                     append(cell("G$n",0,9))
@@ -94,10 +94,10 @@ object UniformDashboard {
         val dashboard=buildString{
             append(sheetStart(listOf(5.5,24.0)+List(30){1.75}+listOf(10.0,2.0,24.0,12.0,12.0,13.0,13.0,20.0),9))
             append(row(1,cell("A1","LAS FLORES | UNIFORMIDAD – "+period,2),32))
-            append(row(4,cell("A4","Trabajadores evaluados",3)+cell("Q4","Buen cumplimiento (80–100 %)",4)+cell("AI4","Regular (50–79 %)",5)+cell("AL4","Deficiente (0–49 %)",6),32))
-            append(row(5,formula("A5","COUNT($dataRange)",rows.count{it.total>0},3)+formula("Q5","COUNTIF(${ref("I")},\"Bueno\")",rows.count{klass(it.rate)=="Bueno"},4)+formula("AI5","COUNTIF(${ref("I")},\"Regular\")",rows.count{klass(it.rate)=="Regular"},5)+formula("AL5","COUNTIF(${ref("I")},\"Deficiente\")",rows.count{klass(it.rate)=="Deficiente"},6),32))
+            append(row(4,cell("A4","Trabajadores evaluados",16)+cell("Q4","Buen cumplimiento (80–100 %)",17)+cell("AI4","Cumplimiento regular (50–79 %)",18)+cell("AL4","Cumplimiento deficiente (0–49 %)",19),32))
+            append(row(5,formula("A5","COUNT($dataRange)",rows.count{it.total>0},20)+formula("Q5","COUNTIF(${ref("I")},\"Bueno\")",rows.count{klass(it.rate)=="Bueno"},21)+formula("AI5","COUNTIF(${ref("I")},\"Regular\")",rows.count{klass(it.rate)=="Regular"},22)+formula("AL5","COUNTIF(${ref("I")},\"Deficiente\")",rows.count{klass(it.rate)=="Deficiente"},23),32))
             append(row(8,cell("A8","Ranking de uniformidad",1)+cell("AI8","Detalle de evaluación",1),26))
-            append(row(9,cell("A9","N°",1)+cell("B9","Trabajador",1)+cell("C9","Cumplimiento final",1)+cell("AG9","%",1)+listOf("Trabajador","Revisiones","Cumplió","Incumplió","Resultado","Clasificación").mapIndexed{i,h->cell(col(35+i)+"9",h,1)}.joinToString(""),28))
+            append(row(9,cell("A9","N°",15)+cell("B9","Trabajador",15)+cell("C9","Cumplimiento final",15)+cell("AG9","%",15)+listOf("Trabajador","Revisiones","Cumplió","Incumplió","Resultado","Clasificación").mapIndexed{i,h->cell(col(35+i)+"9",h,15)}.joinToString(""),28))
             rows.forEachIndexed{i,r->
                 val n=i+10; val e=i+6
                 fun lookup(c:String)="IFERROR(INDEX(${ref(c)},MATCH(${i+1},$dataRange,0)),\"\")"
@@ -107,12 +107,14 @@ object UniformDashboard {
                     append(formula("B$n",lookup("A"),if(ranked)r.person.name else null,7))
                     for(j in 3..32)append(cell(col(j)+n,"",11))
                     append(formula("AG$n",lookup("H"),r.rate,14))
-                    append(formula("AI$n","Evaluaciones!A$e",r.person.name))
-                    append(formula("AJ$n","Evaluaciones!E$e",r.total))
-                    append(formula("AK$n","Evaluaciones!C$e",r.ok))
-                    append(formula("AL$n","Evaluaciones!D$e",r.bad))
-                    append(formula("AM$n","IF(Evaluaciones!E$e=0,\"\",Evaluaciones!H$e)",r.rate,8))
-                    append(formula("AN$n","Evaluaciones!I$e",klass(r.rate)))
+                    // El detalle sigue el ranking; los no evaluados quedan al final.
+                    fun detailRef(c:String)="IF(ISNUMBER(A$n),${lookup(c)},IF(Evaluaciones!E$e=0,Evaluaciones!$c$e,\"\"))"
+                    append(formula("AI$n",detailRef("A"),r.person.name))
+                    append(formula("AJ$n",detailRef("E"),r.total))
+                    append(formula("AK$n",detailRef("C"),r.ok))
+                    append(formula("AL$n",detailRef("D"),r.bad))
+                    append(formula("AM$n",lookup("H"),r.rate,8))
+                    append(formula("AN$n",detailRef("I"),klass(r.rate)))
                 },24))
             }
             append(row(dLast+2,cell("A${dLast+2}","Verde ≥80 % · Amarillo 50–79 % · Rojo <50 % · Sin evaluación: fuera del ranking.",7),28))

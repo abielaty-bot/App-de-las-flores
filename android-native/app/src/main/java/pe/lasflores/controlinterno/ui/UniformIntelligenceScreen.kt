@@ -74,11 +74,12 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
     }
     var dashboardRows by remember{mutableStateOf<List<UniformReportRow>?>(null)}
     var dashboardPeriod by remember{mutableStateOf("")}
+    var savedDashboardUri by remember{mutableStateOf<android.net.Uri?>(null)}
     val dashboardLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){uri->
         val report=dashboardRows
         val label=dashboardPeriod
         if(uri!=null&&report!=null)scope.launch{
-            try{withContext(Dispatchers.IO){context.contentResolver.openOutputStream(uri)?.use{UniformDashboard.write(report,label,it)}?:error("No se pudo abrir el archivo")};message="Dashboard de uniformidad guardado"}
+            try{withContext(Dispatchers.IO){context.contentResolver.openOutputStream(uri)?.use{UniformDashboard.write(report,label,it)}?:error("No se pudo abrir el archivo")};savedDashboardUri=uri;message="Dashboard de uniformidad guardado"}
             catch(e:Exception){message="Error al exportar: "+e.message}
         }
     }
@@ -216,6 +217,19 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                 dashboardPeriod=if(period=="Todo")"Todo el historial" else start.toString()+" — "+end.toString()
                 dashboardLauncher.launch("Uniformidad_Las_Flores_"+(if(period=="Todo")"Historial" else start.toString()+"_"+end.toString())+".xlsx")
             },modifier=Modifier.fillMaxWidth()){Text("Generar dashboard de uniformidad (Excel)")}
+            savedDashboardUri?.let{uri->
+                OutlinedButton(onClick={
+                    try{
+                        val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
+                            type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            putExtra(android.content.Intent.EXTRA_STREAM,uri)
+                            clipData=android.content.ClipData.newUri(context.contentResolver,"Uniformidad",uri)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent,"Compartir reporte"))
+                    }catch(e:Exception){message="No se pudo compartir: "+e.message}
+                },modifier=Modifier.fillMaxWidth()){Text("Compartir último Excel")}
+            }
             Text("Solo inspecciones finalizadas. Sin revisión no es incumplimiento.",style=MaterialTheme.typography.bodySmall)
             if(message.isNotBlank())Text(message)
         }
