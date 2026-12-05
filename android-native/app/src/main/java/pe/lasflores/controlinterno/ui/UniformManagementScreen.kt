@@ -65,12 +65,16 @@ import java.time.LocalDate
 fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: StaffViewModel) {
     var section by rememberSaveable { mutableStateOf("inspecciones") }
     Column(Modifier.fillMaxSize()) {
+        if(section!="ranking") Button(onClick={section="ranking"},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
+            Text("Generar ranking de uniformidad (Excel)",fontWeight=FontWeight.Bold)
+        }
         SectionControls(
             listOf(
                 "inspecciones" to "Inspecciones",
                 "requisitos" to "Configurar requisitos",
                 "historial" to "Historial",
                 "inteligencia" to "Inteligencia",
+                "ranking" to "Ranking Excel",
                 "entregas" to "Entregas de materiales"
             ),
             selected = section,
@@ -80,6 +84,7 @@ fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: Staf
             "requisitos" -> RequirementsAdmin(vm)
             "historial" -> UniformHistoryAdmin(people, vm)
             "inteligencia" -> UniformIntelligenceScreen(people,vm,staffVm)
+            "ranking" -> UniformIntelligenceScreen(people,vm,staffVm,onBack={section="inspecciones"},reportOnly=true)
             "entregas" -> MaterialsAdmin(people, vm)
             else -> UniformInspectionScreen(people, vm, staffVm)
         }

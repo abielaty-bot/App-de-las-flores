@@ -164,7 +164,7 @@ fun LasFloresScreen(
                         "operativo"->OperationalScreen(requestedDate?.takeIf{it.module=="operativo"},{requestedDate=null})
                         "funciones"->FunctionScreen(functionVm,vm)
                         "incidentes"->IncidentScreen(incidentVm,vm)
-                        "reportes"->ReportScreen(reportRepository,vm,requestedDate?.takeIf{it.module=="reportes"}?.dateIso,{requestedDate=null})
+                        "reportes"->ReportScreen(reportRepository,vm,requestedDate?.takeIf{it.module=="reportes"}?.dateIso,{requestedDate=null},uniformVm)
                         "backups"->BackupScreen(backupManager)
                         "notifications"->JourneyScreen(journey,openJourney,{screen="updates"})
                         "settings"->SettingsScreen(

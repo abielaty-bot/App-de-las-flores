@@ -47,8 +47,10 @@ import pe.lasflores.controlinterno.ui.ErrorReportText
 import pe.lasflores.controlinterno.ui.LocalErrorReporter
 
 @Composable
-fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:String?=null,onDateOpened:()->Unit={}) {
+fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:String?=null,onDateOpened:()->Unit={},uniformVm:UniformViewModel?=null) {
     val people by staffVm.staff.collectAsState()
+    var ranking by rememberSaveable{mutableStateOf(false)}
+    if(ranking&&uniformVm!=null){UniformIntelligenceScreen(people,uniformVm,staffVm,onBack={ranking=false},reportOnly=true);return}
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     var periodName by rememberSaveable {mutableStateOf(ReportPeriod.WEEK.name)}
@@ -107,7 +109,8 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
     LazyColumn(Modifier.fillMaxSize(), contentPadding=PaddingValues(16.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Reportes Excel",style=MaterialTheme.typography.headlineSmall,
+            if(uniformVm!=null)Button(onClick={ranking=true},modifier=Modifier.fillMaxWidth()){Text("Generar ranking de uniformidad (Excel)")}
+            Text("Reportes generales Excel",style=MaterialTheme.typography.headlineSmall,
                 fontWeight=FontWeight.Bold)
             Text("Exporta indicadores para administración sin internet. " +
                 "Incluye resumen, personal, uniformes, briefings, funciones, evidencias e incidentes.",
@@ -211,7 +214,7 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
                 }
             },enabled=selection!=null&&!previewWorking&&!exporting,
                 modifier=Modifier.fillMaxWidth()) {
-                Text(if(exporting)"Creando Excel…" else "Guardar reporte Excel (.xlsx)")
+                Text(if(exporting)"Creando Excel…" else "Guardar reporte general (.xlsx)")
             }
             Text(if (ErrorReportText.isError(message)) ErrorReportText.compact(message) else message,modifier=Modifier.padding(top=8.dp),
                 color=if(message.startsWith("Error")||message.startsWith("No se"))

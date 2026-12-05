@@ -27,7 +27,7 @@ import pe.lasflores.controlinterno.domain.*
 import pe.lasflores.controlinterno.report.*
 
 @Composable
-fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staffVm:StaffViewModel?=null,initialWorker:String="",onBack:(()->Unit)?=null){
+fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staffVm:StaffViewModel?=null,initialWorker:String="",onBack:(()->Unit)?=null,reportOnly:Boolean=false){
     val history by vm.history.collectAsState()
     val audit by vm.auditHistory.collectAsState()
     var snapshot by remember{mutableStateOf<UniformDaySnapshot?>(null)}
@@ -40,7 +40,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
     }
     val s=snapshot
     if(s==null){Column(Modifier.padding(16.dp)){Text(if(error.isBlank())"Cargando historial…" else error);if(error.isNotBlank())Button(onClick={reload++}){Text("Reintentar")}};return}
-    var worker by rememberSaveable(initialWorker){mutableStateOf(initialWorker)}
+    var worker by rememberSaveable(initialWorker,reportOnly){mutableStateOf(if(reportOnly)"" else initialWorker)}
     val vacations=staffVm?.vacations?.collectAsState()?.value.orEmpty()
     val overrides=staffVm?.overrides?.collectAsState()?.value.orEmpty()
     var query by rememberSaveable{mutableStateOf("")}
@@ -86,10 +86,10 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
     fun move(delta:Long){anchor=when(period){"Semana"->date.plusWeeks(delta);"Mes"->date.plusMonths(delta);"Año"->date.plusYears(delta);else->date}.toString();selectedDay=""}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         item{
-            if(onBack!=null)TextButton(onClick=onBack){Text("‹ Ficha integral")} else if(worker.isNotEmpty())TextButton(onClick={worker="";tab="Resumen";selectedDay=""}){Text("‹ Todos los trabajadores")}
+            if(onBack!=null)TextButton(onClick=onBack){Text(if(reportOnly)"‹ Volver" else "‹ Ficha integral")} else if(worker.isNotEmpty())TextButton(onClick={worker="";tab="Resumen";selectedDay=""}){Text("‹ Todos los trabajadores")}
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF321D28)),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text("UNIFORM INTELLIGENCE",color=Color(0xFFE8D1B1),style=MaterialTheme.typography.labelMedium)
+                    Text(if(reportOnly)"RANKING DE UNIFORMIDAD · EXCEL" else "UNIFORM INTELLIGENCE",color=Color(0xFFE8D1B1),style=MaterialTheme.typography.labelMedium)
                     Text(if(worker.isEmpty())"Presentación del equipo" else names[worker]?:worker,color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                     Text(UniformIntelligence.label(metric.rate),color=Color.White,style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
                     Text("Conformidad inicial · "+metric.ok+" de "+metric.total+" inspecciones",color=Color(0xFFE8D1B1))
@@ -104,6 +104,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                 Text(start.toString()+" — "+end.toString(),style=MaterialTheme.typography.bodySmall)
                 TextButton(onClick={move(1)}){Text("›")}
             }
+            if(reportOnly)OutlinedButton(onClick={period="Mes";anchor=LocalDate.now().minusMonths(1).toString()},modifier=Modifier.fillMaxWidth()){Text("Mes anterior")}
             if(!valid)Text("Rango de fechas inválido",color=MaterialTheme.colorScheme.error)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 IntelligenceMetric("Finalizadas",metric.total.toString(),Modifier.weight(1f))
@@ -116,7 +117,34 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
             Text("Rectificadas: "+metric.rectified+" · Borradores: "+metric.drafts+" · Conformidad final: "+UniformIntelligence.label(metric.finalRate),style=MaterialTheme.typography.bodySmall)
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         }
-        if(worker.isEmpty()){
+        item{
+            Button(enabled=valid&&error.isBlank()&&(people.isNotEmpty()||rows.isNotEmpty()),onClick={
+                val selected=people.filter{(it.isActive||rows.any{r->r.staffId==it.id})&&(worker.isEmpty()||it.id==worker)}
+                val roster=selected.map{p->UniformReportPerson(p.id,p.fullName,p.role)}+
+                    rows.filter{r->selected.none{it.id==r.staffId}}.groupBy{it.staffId}.map{(id,items)->UniformReportPerson(id,names[id]?:id,items.maxBy{it.dateIso}.roleSnapshot)}
+                // Solo hechos documentados: no deducir ausencias del horario actual.
+                val checks=rows.map{r->UniformReportCheck(r.staffId,r.dateIso,r.workflow,r.initialResult,r.roleSnapshot)}
+                dashboardRows=UniformDashboard.summarize(roster,checks)
+                dashboardPeriod=if(period=="Todo")"Todo el historial" else start.toString()+" — "+end.toString()
+                dashboardLauncher.launch("Uniformidad_Las_Flores_"+(if(period=="Todo")"Historial" else start.toString()+"_"+end.toString())+".xlsx")
+            },modifier=Modifier.fillMaxWidth()){Text("Generar dashboard de uniformidad (Excel)")}
+            savedDashboardUri?.let{uri->
+                OutlinedButton(onClick={
+                    try{
+                        val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
+                            type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            putExtra(android.content.Intent.EXTRA_STREAM,uri)
+                            clipData=android.content.ClipData.newUri(context.contentResolver,"Uniformidad",uri)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent,"Compartir reporte"))
+                    }catch(e:Exception){message="No se pudo compartir: "+e.message}
+                },modifier=Modifier.fillMaxWidth()){Text("Compartir último Excel")}
+            }
+            Text("Solo inspecciones finalizadas. Sin revisión no es incumplimiento.",style=MaterialTheme.typography.bodySmall)
+            if(reportOnly&&message.isNotBlank())Text(message)
+        }
+        if(!reportOnly && worker.isEmpty()){
             item{OutlinedTextField(query,{query=it},label={Text("Buscar trabajador")},modifier=Modifier.fillMaxWidth())}
             val ids=(people.map{it.id}+s.inspections.map{it.staffId}).distinct().filter{(names[it]?:it).contains(query,true)}.sortedBy{names[it]?:it}
             items(ids,key={it}){id->
@@ -128,7 +156,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                     }
                 }
             }
-        }else{
+        }else if(!reportOnly){
             item{LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){items(listOf("Resumen","Requisitos","Calendario","Historial")){t->FilterChip(selected=tab==t,onClick={tab=t},label={Text(t)})}}}
             if(tab=="Resumen"){
                 item{
@@ -202,35 +230,11 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                 }
             }
         }
-        item{
+        if(!reportOnly)item{
             Button(enabled=valid&&rows.isNotEmpty(),onClick={
                 exportSheets=UniformIntelligence.export(s,rows,names,start.toString()+" — "+end.toString())
                 launcher.launch("Uniform_Intelligence.xlsx")
-            },modifier=Modifier.fillMaxWidth()){Text("Exportar Excel")}
-            Button(enabled=valid&&error.isBlank()&&(people.isNotEmpty()||rows.isNotEmpty()),onClick={
-                val selected=people.filter{(it.isActive||rows.any{r->r.staffId==it.id})&&(worker.isEmpty()||it.id==worker)}
-                val roster=selected.map{p->UniformReportPerson(p.id,p.fullName,p.role)}+
-                    rows.filter{r->selected.none{it.id==r.staffId}}.groupBy{it.staffId}.map{(id,items)->UniformReportPerson(id,names[id]?:id,items.maxBy{it.dateIso}.roleSnapshot)}
-                // Solo hechos documentados: no deducir ausencias del horario actual.
-                val checks=rows.map{r->UniformReportCheck(r.staffId,r.dateIso,r.workflow,r.initialResult,r.roleSnapshot)}
-                dashboardRows=UniformDashboard.summarize(roster,checks)
-                dashboardPeriod=if(period=="Todo")"Todo el historial" else start.toString()+" — "+end.toString()
-                dashboardLauncher.launch("Uniformidad_Las_Flores_"+(if(period=="Todo")"Historial" else start.toString()+"_"+end.toString())+".xlsx")
-            },modifier=Modifier.fillMaxWidth()){Text("Generar dashboard de uniformidad (Excel)")}
-            savedDashboardUri?.let{uri->
-                OutlinedButton(onClick={
-                    try{
-                        val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
-                            type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                            putExtra(android.content.Intent.EXTRA_STREAM,uri)
-                            clipData=android.content.ClipData.newUri(context.contentResolver,"Uniformidad",uri)
-                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(android.content.Intent.createChooser(intent,"Compartir reporte"))
-                    }catch(e:Exception){message="No se pudo compartir: "+e.message}
-                },modifier=Modifier.fillMaxWidth()){Text("Compartir último Excel")}
-            }
-            Text("Solo inspecciones finalizadas. Sin revisión no es incumplimiento.",style=MaterialTheme.typography.bodySmall)
+            },modifier=Modifier.fillMaxWidth()){Text("Exportar historial detallado (Excel)")}
             if(message.isNotBlank())Text(message)
         }
     }
