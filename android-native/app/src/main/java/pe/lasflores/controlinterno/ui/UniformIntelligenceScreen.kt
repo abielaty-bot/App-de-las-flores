@@ -72,6 +72,16 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
             catch(e:Exception){message="Error al exportar: "+e.message}
         }
     }
+    var dashboardRows by remember{mutableStateOf<List<UniformReportRow>?>(null)}
+    var dashboardPeriod by remember{mutableStateOf("")}
+    val dashboardLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){uri->
+        val report=dashboardRows
+        val label=dashboardPeriod
+        if(uri!=null&&report!=null)scope.launch{
+            try{withContext(Dispatchers.IO){context.contentResolver.openOutputStream(uri)?.use{UniformDashboard.write(report,label,it)}?:error("No se pudo abrir el archivo")};message="Dashboard de uniformidad guardado"}
+            catch(e:Exception){message="Error al exportar: "+e.message}
+        }
+    }
     fun move(delta:Long){anchor=when(period){"Semana"->date.plusWeeks(delta);"Mes"->date.plusMonths(delta);"Año"->date.plusYears(delta);else->date}.toString();selectedDay=""}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         item{
@@ -196,6 +206,17 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                 exportSheets=UniformIntelligence.export(s,rows,names,start.toString()+" — "+end.toString())
                 launcher.launch("Uniform_Intelligence.xlsx")
             },modifier=Modifier.fillMaxWidth()){Text("Exportar Excel")}
+            Button(enabled=valid&&error.isBlank()&&(people.isNotEmpty()||rows.isNotEmpty()),onClick={
+                val selected=people.filter{(it.isActive||rows.any{r->r.staffId==it.id})&&(worker.isEmpty()||it.id==worker)}
+                val roster=selected.map{p->UniformReportPerson(p.id,p.fullName,p.role)}+
+                    rows.filter{r->selected.none{it.id==r.staffId}}.groupBy{it.staffId}.map{(id,items)->UniformReportPerson(id,names[id]?:id,items.maxBy{it.dateIso}.roleSnapshot)}
+                // Solo hechos documentados: no deducir ausencias del horario actual.
+                val checks=rows.map{r->UniformReportCheck(r.staffId,r.dateIso,r.workflow,r.initialResult,r.roleSnapshot)}
+                dashboardRows=UniformDashboard.summarize(roster,checks)
+                dashboardPeriod=if(period=="Todo")"Todo el historial" else start.toString()+" — "+end.toString()
+                dashboardLauncher.launch("Uniformidad_Las_Flores_"+(if(period=="Todo")"Historial" else start.toString()+"_"+end.toString())+".xlsx")
+            },modifier=Modifier.fillMaxWidth()){Text("Generar dashboard de uniformidad (Excel)")}
+            Text("Solo inspecciones finalizadas. Sin revisión no es incumplimiento.",style=MaterialTheme.typography.bodySmall)
             if(message.isNotBlank())Text(message)
         }
     }
