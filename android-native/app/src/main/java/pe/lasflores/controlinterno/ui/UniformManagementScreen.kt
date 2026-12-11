@@ -73,22 +73,32 @@ fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: Staf
             lastInspectionRequest = inspectionRequest
         }
     }
+    var secondaryMenu by remember { mutableStateOf(false) }
+    val secondarySections=listOf("requisitos" to "Configurar requisitos","inteligencia" to "Inteligencia",
+        "entregas" to "Entregas de materiales")
     Column(Modifier.fillMaxSize()) {
-        if(section!="ranking") Button(onClick={section="ranking"},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
-            Text("Generar ranking de uniformidad (Excel)",fontWeight=FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=3.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                items(listOf("inspecciones" to "Revisión","historial" to "Historial","ranking" to "Excel")){(id,label)->
+                    FilterChip(selected=section==id,onClick={section=id},label={Text(label)})
+                }
+            }
+            Box{
+                FilterChip(selected=secondarySections.any{it.first==section},
+                    onClick={secondaryMenu=true},label={Text("Más")},
+                    leadingIcon={Icon(painterResource(R.drawable.ic_lf_more),contentDescription=null,modifier=Modifier.size(16.dp))})
+                DropdownMenu(expanded=secondaryMenu,onDismissRequest={secondaryMenu=false}){
+                    secondarySections.forEach{(id,label)->
+                        DropdownMenuItem(text={Text(label)},onClick={section=id;secondaryMenu=false})
+                    }
+                }
+            }
         }
-        SectionControls(
-            listOf(
-                "inspecciones" to "Inspecciones",
-                "requisitos" to "Configurar requisitos",
-                "historial" to "Historial",
-                "inteligencia" to "Inteligencia",
-                "ranking" to "Ranking Excel",
-                "entregas" to "Entregas de materiales"
-            ),
-            selected = section,
-            onSelect = { section = it }
-        )
+        secondarySections.firstOrNull{it.first==section}?.let{(_,label)->
+            Text(label,style=MaterialTheme.typography.labelLarge,
+                color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=14.dp))
+        }
         when(section) {
             "requisitos" -> RequirementsAdmin(vm)
             "historial" -> UniformHistoryAdmin(people, vm)

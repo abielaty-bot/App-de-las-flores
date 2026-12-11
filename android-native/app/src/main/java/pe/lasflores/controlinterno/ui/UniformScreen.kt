@@ -1,7 +1,9 @@
 package pe.lasflores.controlinterno.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,6 +27,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import pe.lasflores.controlinterno.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pe.lasflores.controlinterno.data.StaffEntity
@@ -53,9 +64,21 @@ import pe.lasflores.controlinterno.domain.UniformRules
 import pe.lasflores.controlinterno.domain.UniformRoleRules
 import pe.lasflores.controlinterno.domain.STAFF_ROLES
 
+/** Filtros de presentación: no modifican el resultado ni el estado del trabajador. */
+internal fun matchesUniformRosterFilter(
+    filter: String, scheduled: Boolean, workflow: String?, initialResult: String?, noReview: Boolean
+): Boolean = when (filter) {
+    "pending" -> scheduled && !noReview && workflow != "FINALIZED"
+    "observed" -> workflow == "FINALIZED" && initialResult == UniformRules.OBSERVADO
+    "ok" -> workflow == "FINALIZED" && initialResult == UniformRules.CONFORME
+    "not_scheduled" -> !scheduled
+    else -> true
+}
+
 private data class WorkerInspection(val staff:StaffEntity,val inspection:UniformInspectionEntity?,
     val requirements:List<UniformRequirement>,val answers:Map<String,UniformAnswerEntity>,
-    val status:String,val scheduled:Boolean) {
+    val status:String,val scheduled:Boolean,val scheduleStatus:String) {
+    val canOpen get()=scheduled || inspection!=null
     val applicableCount get()=requirements.count{it.applicable && answers[it.id]?.status!=UniformRules.NA}
     fun validAnswer(req:UniformRequirement):Boolean { val a=answers[req.id]; return UniformRules.evaluated(a?.status) && (a?.status!=UniformRules.OK || req.minQty==0 || (a.quantity?:0)>=req.minQty) }
     val reviewed get()=requirements.count{it.applicable && validAnswer(it)}
@@ -81,6 +104,8 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
     var filter by rememberSaveable { mutableStateOf("all") }
     var roleFilter by rememberSaveable { mutableStateOf("all") }
     var hideExempt by rememberSaveable { mutableStateOf(false) }
+    var roleMenu by remember { mutableStateOf(false) }
+    var advancedMenu by remember { mutableStateOf(false) }
     var deletingInspection by remember(dateIso) { mutableStateOf<UniformInspectionEntity?>(null) }
     var dialog by remember(dateIso) { mutableStateOf("") }
     var dialogStaff by remember(dateIso) { mutableStateOf("") }
@@ -94,28 +119,45 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
     val busy=saved=="Guardando…" || snapshot.dateIso!=dateIso
     val rows=people.mapNotNull{staff->
         val inspection=validSnapshot.inspectionFor(staff.id)
-        val scheduled=StaffScheduleRules.isScheduled(StaffScheduleRules.status(staff,dateIso,vacations,overrides))
-        if(!scheduled && inspection==null)return@mapNotNull null
+        val scheduleStatus=StaffScheduleRules.status(staff,dateIso,vacations,overrides)
+        val scheduled=StaffScheduleRules.isScheduled(scheduleStatus)
+        if(!staff.isActive && inspection==null)return@mapNotNull null
         val requirements=if(inspection!=null)validSnapshot.requirementsFor(inspection.id)
+            else if(!scheduled) emptyList()
             else catalog.filter{it.appliesTo(staff.role)}.map{
                 UniformRequirement(it.id,it.label,it.category,it.minQty,it.appliesToProfile(staff.uniformProfile))
             }
         val answers=if(inspection==null)emptyMap() else validSnapshot.answers.filter{it.inspectionId==inspection.id}.associateBy{it.requirementId}
-        WorkerInspection(staff,inspection,requirements,answers,inspection?.let(validSnapshot::statusFor)?:"Sin revisar",scheduled)
+        val status=inspection?.let(validSnapshot::statusFor) ?: when {
+            !scheduled -> StaffScheduleRules.label(scheduleStatus)
+            isNoReview -> "Jornada sin revisión"
+            else -> "Sin revisar"
+        }
+        WorkerInspection(staff,inspection,requirements,answers,status,scheduled,scheduleStatus)
     }
-    val visible=rows.filter{row->
-        (roleFilter=="all"||(row.inspection?.roleSnapshot?:row.staff.role)==roleFilter) && row.staff.fullName.contains(query,true) && when(filter){
-            "pending"->row.pending
-            "observed"->row.inspection?.initialResult==UniformRules.OBSERVADO
-            "ok"->row.inspection?.initialResult==UniformRules.CONFORME
-            else->true
+    val coverage=remember(dateIso,people,vacations,overrides,validSnapshot.inspections) {
+        UniformTodayCoverage.calculate(dateIso,people,vacations,overrides,validSnapshot.inspections)
+    }
+    val searched=rows.filter{row->
+        (roleFilter=="all"||(row.inspection?.roleSnapshot?:row.staff.role)==roleFilter) &&
+            row.staff.fullName.contains(query.trim(),true)
+    }
+    fun matches(row:WorkerInspection,code:String)=matchesUniformRosterFilter(
+        code,row.scheduled,row.inspection?.workflow,row.inspection?.initialResult,isNoReview)
+    val visible=searched.filter{matches(it,filter)}.sortedBy{row->
+        when {
+            row.scheduled && row.pending -> 0
+            row.scheduled -> 1
+            row.inspection!=null -> 2
+            else -> 3
         }
     }
     val listState=rememberLazyListState()
     val scope=rememberCoroutineScope()
     fun selectNext(row:WorkerInspection){
         val index=visible.indexOfFirst{it.staff.id==row.staff.id}
-        val next=visible.drop(index+1).firstOrNull{it.pending} ?: visible.getOrNull(index+1)
+        val later=visible.drop(index+1).filter{it.canOpen}
+        val next=later.firstOrNull{it.scheduled&&it.pending} ?: later.firstOrNull()
         expandedId=next?.staff?.id.orEmpty()
         if(next!=null)scope.launch{listState.animateScrollToItem(visible.indexOf(next)+1)}
     }
@@ -161,32 +203,63 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
         }
     }
     val controls:@Composable ()->Unit = {
-        Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-            Text("Control de uniformes",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Text("Revisión diaria",style=MaterialTheme.typography.titleLarge)
             DayControls(dateIso,{vm.changeDay(-1)},{vm.changeDay(1)},vm::today,vm::setDate)
-            Text(if(ErrorReportText.isError(saved))ErrorReportText.compact(saved) else saved,
-                color=if(saved.startsWith("Error"))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                style=MaterialTheme.typography.labelSmall)
-            Text("Programados: "+rows.count{it.scheduled}+" · Revisiones finalizadas: "+rows.count{!it.pending}+
-                " · Pendientes: "+rows.count{it.scheduled&&it.pending},style=MaterialTheme.typography.bodySmall)
-            OutlinedTextField(value=query,onValueChange={query=it.take(100)},singleLine=true,
-                label={Text("Buscar trabajador")},modifier=Modifier.fillMaxWidth())
-            LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                items(listOf("all" to "Todos","pending" to "Pendientes","observed" to "Observados","ok" to "Conformes")){(code,label)->
-                    FilterChip(selected=filter==code,onClick={filter=code},label={Text(label)})
-                }
-            }
-            LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                items(listOf("all" to "Todos los puestos")+STAFF_ROLES.map{it to UniformRoleRules.label(it)}){(code,label)->
-                    FilterChip(selected=roleFilter==code,onClick={roleFilter=code;expandedId=""},label={Text(label)})
-                }
-            }
-            FilterChip(selected=hideExempt,onClick={hideExempt=!hideExempt},label={Text(if(hideExempt)"No aplica ocultos" else "Ocultar No aplica")})
+            UniformDayOverview(coverage,isNoReview,snapshot.dateIso!=dateIso)
             if(isNoReview){
-                Text("No se realizó revisión · "+validSnapshot.activity?.reason.orEmpty())
+                Text("Jornada sin revisión · "+validSnapshot.activity?.reason.orEmpty(),
+                    style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick=vm::reopenDay,enabled=!busy){Text("Reabrir jornada")}
-            }else if(validSnapshot.inspections.isEmpty()){
-                TextButton(onClick={reason="";dialog="NO_REVIEW"},enabled=!busy){Text("Hoy no se realizó revisión")}
+            }
+            if(saved=="Guardando…" || ErrorReportText.isError(saved)){
+                Text(if(ErrorReportText.isError(saved))ErrorReportText.compact(saved) else saved,
+                    color=if(ErrorReportText.isError(saved))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style=MaterialTheme.typography.labelSmall)
+            }
+            OutlinedTextField(value=query,onValueChange={query=it.take(100)},singleLine=true,
+                label={Text("Buscar colaborador")},modifier=Modifier.fillMaxWidth())
+            LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                items(listOf("all" to "Todos","pending" to "Pendientes","observed" to "Observados",
+                    "ok" to "Conformes","not_scheduled" to "No programados")){(code,label)->
+                    FilterChip(selected=filter==code,onClick={filter=code},
+                        label={Text("$label · ${searched.count{matches(it,code)}}")})
+                }
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                Box(Modifier.weight(1f)){
+                    OutlinedButton(onClick={roleMenu=true},modifier=Modifier.fillMaxWidth()){
+                        Text(if(roleFilter=="all")"Todos los puestos" else UniformRoleRules.label(roleFilter),
+                            maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    DropdownMenu(expanded=roleMenu,onDismissRequest={roleMenu=false}){
+                        (listOf("all" to "Todos los puestos")+STAFF_ROLES.map{it to UniformRoleRules.label(it)}).forEach{(code,label)->
+                            DropdownMenuItem(text={Text(label)},onClick={
+                                roleFilter=code;expandedId="";roleMenu=false
+                            })
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick={advancedMenu=true}){Text("Opciones")}
+                    DropdownMenu(expanded=advancedMenu,onDismissRequest={advancedMenu=false}){
+                        DropdownMenuItem(text={Text(if(hideExempt)"Mostrar No aplica" else "Ocultar No aplica")},
+                            onClick={hideExempt=!hideExempt;advancedMenu=false})
+                        if(!isNoReview && validSnapshot.inspections.isEmpty()){
+                            DropdownMenuItem(text={Text("No se realizó revisión")},enabled=!busy,
+                                onClick={advancedMenu=false;reason="";dialog="NO_REVIEW"})
+                        }
+                    }
+                }
+            }
+            if(hideExempt)Text("Requisitos No aplica ocultos",style=MaterialTheme.typography.labelSmall)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text("Colaboradores · ${visible.size}",modifier=Modifier.weight(1f),
+                    style=MaterialTheme.typography.titleMedium)
+                if(query.isNotBlank()||roleFilter!="all"||filter!="all"){
+                    TextButton(onClick={query="";roleFilter="all";filter="all";expandedId=""}){Text("Limpiar filtros")}
+                }
             }
         }
     }
@@ -197,13 +270,13 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
                 LazyColumn(Modifier.width(310.dp),state=listState,verticalArrangement=Arrangement.spacedBy(8.dp)){
                     item{controls()}
                     items(visible,key={it.staff.id}){row->
-                        WorkerSummary(row,expandedId==row.staff.id,!isNoReview){expandedId=if(expandedId==row.staff.id)"" else row.staff.id}
+                        WorkerSummary(row,expandedId==row.staff.id,!isNoReview&&row.canOpen){expandedId=if(expandedId==row.staff.id)"" else row.staff.id}
                     }
-                    if(visible.isEmpty())item{Text("No hay trabajadores con este filtro.")}
+                    if(visible.isEmpty())item{Text("No hay colaboradores con estos filtros.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 val selected=visible.firstOrNull{it.staff.id==expandedId}
                 LazyColumn(Modifier.weight(1f).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    if(selected!=null)item{showChecklist(selected)}
+                    if(selected!=null && selected.canOpen && !isNoReview)item{showChecklist(selected)}
                     else item{Text("Selecciona un trabajador.")}
                 }
             }
@@ -213,13 +286,13 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
                 item{controls()}
                 items(visible,key={it.staff.id}){row->
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        WorkerSummary(row,expandedId==row.staff.id,!isNoReview){
+                        WorkerSummary(row,expandedId==row.staff.id,!isNoReview&&row.canOpen){
                             expandedId=if(expandedId==row.staff.id)"" else row.staff.id
                         }
-                        if(expandedId==row.staff.id && !isNoReview)showChecklist(row)
+                        if(expandedId==row.staff.id && row.canOpen && !isNoReview)showChecklist(row)
                     }
                 }
-                if(visible.isEmpty())item{Text("No hay trabajadores con este filtro.")}
+                if(visible.isEmpty())item{Text("No hay colaboradores con estos filtros.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
             }
         }
     }
@@ -343,20 +416,79 @@ private fun statusColor(status:String?):Color = semanticForeground(when(status){
 })
 
 @Composable
+private fun UniformDayOverview(coverage:UniformTodayCoverage,noReview:Boolean,loading:Boolean){
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=LasFloresPalette.Forest)){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Avance del personal programado",color=LasFloresPalette.BrandSoftText,
+                style=MaterialTheme.typography.labelLarge)
+            Text(when{
+                loading -> "Cargando fecha…"
+                noReview -> "Jornada sin revisión"
+                coverage.percent==null -> "Sin personal programado"
+                else -> "${coverage.percent}% revisado"
+            },color=LasFloresPalette.NightChampagne,style=MaterialTheme.typography.headlineMedium)
+            if(!loading&&!noReview&&coverage.scheduled>0){
+                LinearProgressIndicator(progress={coverage.progress},modifier=Modifier.fillMaxWidth().height(6.dp),
+                    color=LasFloresPalette.Champagne,trackColor=LasFloresPalette.DrawerSelectedDark)
+                Text("${coverage.reviewed} de ${coverage.scheduled} finalizadas",
+                    color=Color.White,style=MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf(coverage.conforming to "Conformes",coverage.observed to "Observados",
+                        coverage.pending to "Pendientes").forEach{(value,label)->
+                        Column(Modifier.weight(1f)){
+                            Text(value.toString(),color=Color.White,style=MaterialTheme.typography.titleLarge)
+                            Text(label,color=LasFloresPalette.BrandSoftText,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            Text(if(noReview)"No genera incumplimientos." else "Pendiente no significa incumplimiento.",
+                color=LasFloresPalette.BrandSoftText,style=MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 private fun WorkerSummary(row:WorkerInspection,selected:Boolean,enabled:Boolean,onSelect:()->Unit){
     val shape=RoundedCornerShape(14.dp)
-    Card(Modifier.fillMaxWidth().then(if(selected)Modifier.border(1.5.dp,MaterialTheme.colorScheme.primary,shape)else Modifier),
-        shape=shape,colors=CardDefaults.cardColors(containerColor=if(selected)MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface)){
+    val kind=when(row.status){
+        "Conforme"->"success"
+        "Observado"->"danger"
+        "Corregido","Rectificado"->"corrected"
+        "Corrección parcial","Sin revisar","En revisión"->"warning"
+        else->"neutral"
+    }
+    val initials=row.staff.fullName.trim().split(Regex("\\s+")).filter{it.isNotEmpty()}
+        .take(2).map{it.first().uppercaseChar()}.joinToString("")
+    Card(onClick=onSelect,enabled=enabled,
+        modifier=Modifier.fillMaxWidth().then(if(selected)Modifier.border(1.5.dp,MaterialTheme.colorScheme.primary,shape)else Modifier),
+        shape=shape,colors=CardDefaults.cardColors(
+            containerColor=if(selected)MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+            disabledContainerColor=MaterialTheme.colorScheme.surface,
+            disabledContentColor=MaterialTheme.colorScheme.onSurface)){
         Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(row.staff.fullName,fontWeight=FontWeight.Bold)
-                Text((row.inspection?.roleSnapshot?:row.staff.role)+" · "+row.reviewed+"/"+row.applicableCount+" revisados",style=MaterialTheme.typography.bodySmall)
-                Text(row.status,color=statusColor(row.status),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
-                if(row.exempt>0)Text(row.exempt.toString()+" no aplica",style=MaterialTheme.typography.labelSmall)
-                if(!row.scheduled)Text("Registro histórico",style=MaterialTheme.typography.labelSmall)
+            horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(20.dp)),
+                contentAlignment=Alignment.Center){
+                Text(initials,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            OutlinedButton(onClick=onSelect,enabled=enabled){Text(if(selected)"Ocultar" else "Requisitos")}
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(row.staff.fullName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                Text(UniformRoleRules.label(row.inspection?.roleSnapshot?:row.staff.role)+
+                    (if(row.staff.category>0)" · Cat. "+row.staff.category else ""),
+                    style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(row.canOpen){
+                    Text("${row.reviewed}/${row.applicableCount} requisitos revisados"+
+                        (if(row.exempt>0)" · ${row.exempt} no aplica" else ""),style=MaterialTheme.typography.labelSmall)
+                }
+                if(!row.scheduled && row.inspection!=null)Text("Registro existente · "+StaffScheduleRules.label(row.scheduleStatus),
+                    style=MaterialTheme.typography.labelSmall)
+                Box(Modifier.background(semanticBackground(kind),RoundedCornerShape(8.dp)).padding(horizontal=7.dp,vertical=3.dp)){
+                    Text(row.status,color=semanticForeground(kind),style=MaterialTheme.typography.labelMedium)
+                }
+            }
+            if(enabled)Text(if(selected)"−" else "›",style=MaterialTheme.typography.headlineSmall,
+                color=MaterialTheme.colorScheme.primary)
         }
     }
 }
