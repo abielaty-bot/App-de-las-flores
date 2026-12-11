@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +67,8 @@ import java.time.LocalDate
 fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: StaffViewModel,
     inspectionRequest: Int = 0) {
     var section by rememberSaveable { mutableStateOf("inspecciones") }
+    var historyStaffId by rememberSaveable { mutableStateOf<String?>(null) }
+    val sectionState=rememberSaveableStateHolder()
     var lastInspectionRequest by rememberSaveable { mutableStateOf(0) }
     LaunchedEffect(inspectionRequest) {
         if(inspectionRequest != lastInspectionRequest) {
@@ -81,7 +84,7 @@ fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: Staf
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
             LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 items(listOf("inspecciones" to "Revisión","historial" to "Historial","ranking" to "Excel")){(id,label)->
-                    FilterChip(selected=section==id,onClick={section=id},label={Text(label)})
+                    FilterChip(selected=section==id,onClick={if(id=="historial")historyStaffId=null;section=id},label={Text(label)})
                 }
             }
             Box{
@@ -99,13 +102,18 @@ fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: Staf
             Text(label,style=MaterialTheme.typography.labelLarge,
                 color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=14.dp))
         }
-        when(section) {
-            "requisitos" -> RequirementsAdmin(vm)
-            "historial" -> UniformHistoryAdmin(people, vm)
-            "inteligencia" -> UniformIntelligenceScreen(people,vm,staffVm)
-            "ranking" -> UniformIntelligenceScreen(people,vm,staffVm,onBack={section="inspecciones"},reportOnly=true)
-            "entregas" -> MaterialsAdmin(people, vm)
-            else -> UniformInspectionScreen(people, vm, staffVm)
+        sectionState.SaveableStateProvider(section) {
+            when(section) {
+                "requisitos" -> RequirementsAdmin(vm)
+                "historial" -> UniformHistoryAdmin(people,vm,staffId=historyStaffId,
+                    onClearStaff={historyStaffId=null},onBackToReview={section="inspecciones"})
+                "inteligencia" -> UniformIntelligenceScreen(people,vm,staffVm)
+                "ranking" -> UniformIntelligenceScreen(people,vm,staffVm,onBack={section="inspecciones"},reportOnly=true)
+                "entregas" -> MaterialsAdmin(people, vm)
+                else -> UniformInspectionScreen(people,vm,staffVm,onOpenHistory={id->
+                    historyStaffId=id;section="historial"
+                })
+            }
         }
     }
 }

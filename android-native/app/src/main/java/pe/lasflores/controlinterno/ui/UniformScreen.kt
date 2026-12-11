@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +76,14 @@ internal fun matchesUniformRosterFilter(
     else -> true
 }
 
+/** Recorre los pendientes visibles incluso cuando la lista se reordena tras finalizar. */
+internal data class UniformNavigationCandidate(val id:String,val canOpen:Boolean,val pending:Boolean)
+internal fun nextUniformWorker(currentId:String, candidates:List<UniformNavigationCandidate>):String? {
+    val index=candidates.indexOfFirst{it.id==currentId}
+    val ordered=if(index<0)candidates else candidates.drop(index+1)+candidates.take(index)
+    return ordered.firstOrNull{it.id!=currentId && it.canOpen && it.pending}?.id
+        ?: candidates.drop(if(index<0)0 else index+1).firstOrNull{it.id!=currentId && it.canOpen}?.id
+}
 private data class WorkerInspection(val staff:StaffEntity,val inspection:UniformInspectionEntity?,
     val requirements:List<UniformRequirement>,val answers:Map<String,UniformAnswerEntity>,
     val status:String,val scheduled:Boolean,val scheduleStatus:String) {
@@ -92,7 +101,8 @@ private data class WorkerInspection(val staff:StaffEntity,val inspection:Uniform
 }
 
 @Composable
-fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: StaffViewModel) {
+fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: StaffViewModel,
+    onOpenHistory:(String)->Unit = {}) {
     val dateIso by vm.dateIso.collectAsState()
     val snapshot by vm.day.collectAsState()
     val saved by vm.saveStatus.collectAsState()
@@ -155,11 +165,12 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
     val listState=rememberLazyListState()
     val scope=rememberCoroutineScope()
     fun selectNext(row:WorkerInspection){
-        val index=visible.indexOfFirst{it.staff.id==row.staff.id}
-        val later=visible.drop(index+1).filter{it.canOpen}
-        val next=later.firstOrNull{it.scheduled&&it.pending} ?: later.firstOrNull()
-        expandedId=next?.staff?.id.orEmpty()
-        if(next!=null)scope.launch{listState.animateScrollToItem(visible.indexOf(next)+1)}
+        val nextId=nextUniformWorker(row.staff.id,visible.map{
+            UniformNavigationCandidate(it.staff.id,it.canOpen,it.scheduled&&it.pending)
+        })
+        expandedId=nextId.orEmpty()
+        val index=visible.indexOfFirst{it.staff.id==nextId}
+        if(index>=0)scope.launch{listState.animateScrollToItem(index+1)}
     }
     val showChecklist:@Composable (WorkerInspection)->Unit = { row ->
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -177,7 +188,8 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
             onRectify={req->dialogStaff=row.staff.id;dialogRequirement=req.id;verifier="";reason="";dialog="RECTIFY"},
             onMarkRemaining={dialogStaff=row.staff.id;dialog="QUICK"},
             onFinalize={dialogStaff=row.staff.id;dialog="FINALIZE"},
-            onNext={selectNext(row)},onClose={expandedId=""},onDelete={deletingInspection=row.inspection})
+            onNext={selectNext(row)},onClose={expandedId=""},onDelete={deletingInspection=row.inspection},
+            onHistory={onOpenHistory(row.staff.id)})
         if(row.inspection?.workflow=="FINALIZED" && dateIso==java.time.LocalDate.now().toString()){
             val original=row.requirements.filter{it.applicable}.map{it.id}.toSet()
             val additional=catalog.filter{it.appliesTo(row.staff.role)&&it.appliesToProfile(row.staff.uniformProfile)&&it.id !in original}
@@ -498,8 +510,9 @@ private fun WorkerSummary(row:WorkerInspection,selected:Boolean,enabled:Boolean,
 private fun UniformChecklist(row:WorkerInspection,hideExempt:Boolean,busy:Boolean,
     onAnswer:(UniformRequirement,String)->Unit,onCorrect:(UniformRequirement)->Unit,
     onRectify:(UniformRequirement)->Unit,onMarkRemaining:()->Unit,
-    onFinalize:()->Unit,onNext:()->Unit,onClose:()->Unit,onDelete:()->Unit){
+    onFinalize:()->Unit,onNext:()->Unit,onClose:()->Unit,onDelete:()->Unit,onHistory:()->Unit){
     val finalized=row.inspection?.workflow=="FINALIZED"
+    val remaining=(row.applicableCount-row.reviewed).coerceAtLeast(0)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -511,14 +524,35 @@ private fun UniformChecklist(row:WorkerInspection,hideExempt:Boolean,busy:Boolea
                 }
                 TextButton(onClick=onClose){Text("Cerrar")}
             }
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                Text(row.ok.toString()+" cumplen",color=semanticForeground("success"),style=MaterialTheme.typography.labelMedium)
-                Text(row.bad.toString()+" incumplen",color=semanticForeground("danger"),style=MaterialTheme.typography.labelMedium)
-                Text(row.exempt.toString()+" no aplica",style=MaterialTheme.typography.labelMedium)
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(14.dp)).padding(12.dp)){
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(if(finalized)"Inspección finalizada" else "Avance de evaluación",
+                        style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${row.reviewed} de ${row.applicableCount} requisitos evaluados",
+                        style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)
+                    if(row.applicableCount>0) LinearProgressIndicator(
+                        progress={ (row.reviewed.toFloat()/row.applicableCount).coerceIn(0f,1f) },
+                        modifier=Modifier.fillMaxWidth().height(6.dp))
+                    Text(if(row.applicableCount==0)"Sin requisitos evaluables" else if(finalized)
+                        "Resultado inicial: "+(row.inspection?.initialResult?:"Sin resultado")
+                        else if(row.complete)"Lista para finalizar" else "$remaining requisitos pendientes",
+                        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onPrimaryContainer)
+                }
             }
-            Text("Revisados: "+row.reviewed+"/"+row.applicableCount+
-                if(row.reviewed>0)" · Cumplimiento evaluado: "+(100*row.ok/row.reviewed)+"%" else " · Sin evaluaciones",
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                listOf(Triple(row.ok,"Cumplen","success"),Triple(row.bad,"No cumplen","danger"),
+                    Triple(row.exempt,"No aplica","neutral")).forEach{(count,label,kind)->
+                    Column(Modifier.weight(1f).background(semanticBackground(kind),RoundedCornerShape(10.dp)).padding(8.dp)){
+                        Text(count.toString(),style=MaterialTheme.typography.titleLarge,color=semanticForeground(kind))
+                        Text(label,style=MaterialTheme.typography.labelSmall,color=semanticForeground(kind))
+                    }
+                }
+            }
+            Text(if(row.reviewed>0)"Cumplimiento evaluado: "+(100*row.ok/row.reviewed)+"%" else "Sin evaluaciones",
                 style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick=onHistory,enabled=!busy,modifier=Modifier.fillMaxWidth()){
+                Text("Ver historial del colaborador")
+            }
             if(row.profile=="SIN_DEFINIR")Text("Selecciona el perfil en Personal. Las revisiones finalizadas conservan su configuración original.",
                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.tertiary)
             HorizontalDivider()
@@ -530,14 +564,23 @@ private fun UniformChecklist(row:WorkerInspection,hideExempt:Boolean,busy:Boolea
                 Text("Solo requisitos revisados sin cantidad mínima. Se conservan los No y No aplica; los implementos con cantidad se cuentan aparte.",
                     style=MaterialTheme.typography.bodySmall)
             }
-            row.requirements.filter{!hideExempt || (it.applicable && row.answers[it.id]?.status!=UniformRules.NA)}.forEach{req->
-                RequirementBox(req,row.answers[req.id],finalized,busy||(!row.scheduled&&!finalized),
-                    onAnswer={onAnswer(req,it)},onCorrect={onCorrect(req)},onRectify={onRectify(req)})
-            }
+            row.requirements.filter{!hideExempt || (it.applicable && row.answers[it.id]?.status!=UniformRules.NA)}
+                .groupBy{it.group}.forEach{(group,requirements)->
+                    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(group.ifBlank{"Otros requisitos"},modifier=Modifier.weight(1f),
+                            style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                        Text(requirements.size.toString(),style=MaterialTheme.typography.labelMedium,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    requirements.forEach{req->
+                        RequirementBox(req,row.answers[req.id],finalized,busy||(!row.scheduled&&!finalized),
+                            onAnswer={onAnswer(req,it)},onCorrect={onCorrect(req)},onRectify={onRectify(req)})
+                    }
+                }
             if(row.requirements.isEmpty())Text("No hay requisitos configurados para este puesto.")
             if(hideExempt && row.exempt>0)Text(row.exempt.toString()+" requisitos No aplica ocultos.",style=MaterialTheme.typography.bodySmall)
             if(row.inspection?.workflow=="DRAFT"){
-                Button(onClick=onFinalize,enabled=row.complete&&!busy,modifier=Modifier.fillMaxWidth()){
+                Button(onClick=onFinalize,enabled=row.complete&&!busy&&row.scheduled,modifier=Modifier.fillMaxWidth()){
                     Text(if(row.complete)"Finalizar revisión" else if(row.applicableCount==0)"Sin requisitos evaluables" else "Faltan "+(row.applicableCount-row.reviewed)+" requisitos")
                 }
             }
@@ -545,7 +588,7 @@ private fun UniformChecklist(row:WorkerInspection,hideExempt:Boolean,busy:Boolea
             if(finalized)Text("Resultado inicial cerrado; se conserva al corregir o rectificar.",style=MaterialTheme.typography.bodySmall)
             else Text("Toca otra vez para desmarcar. En requisitos con cantidad usa Contar, sin teclado. Guardado automático.",
                 style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick=onNext,modifier=Modifier.fillMaxWidth()){Text("Siguiente trabajador")}
+            OutlinedButton(onClick=onNext,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Siguiente trabajador")}
             if(row.inspection!=null)TextButton(onClick=onDelete,enabled=!busy,modifier=Modifier.fillMaxWidth()){
                 Text("Eliminar revisión errónea",color=MaterialTheme.colorScheme.error)
             }
@@ -566,16 +609,16 @@ private fun RequirementBox(requirement:UniformRequirement,answer:UniformAnswerEn
         answer.correctedAtMillis!=null -> "Corregido"
         else -> "No cumple"
     }
-    val category=when(status){"Cumple"->"success";"No cumple"->"danger";"Corregido"->"corrected";else->"neutral"}
+    val category=when(status){"Cumple"->"success";"No cumple"->"danger";"Corregido"->"corrected";"No aplica"->"neutral";else->"warning"}
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp),
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){
-        Column(Modifier.padding(horizontal=10.dp,vertical=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+        Column(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             val details:@Composable ()->Unit={
                 Text(requirement.label,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
                 Text((if(requirement.minQty>0)"Mínimo: "+requirement.minQty+
                     (answer?.quantity?.let{" · Encontrados: "+it}?: "")+" · " else "")+
                     (if(auto)"No aplica al perfil · revisa la configuración del requisito" else status),
-                    style=MaterialTheme.typography.labelSmall,color=statusColor(status))
+                    style=MaterialTheme.typography.bodySmall,color=semanticForeground(category))
             }
             val buttons:@Composable ()->Unit={
                 if(auto){
@@ -596,17 +639,17 @@ private fun RequirementBox(requirement:UniformRequirement,answer:UniformAnswerEn
                     }
                 }else{
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        listOf(UniformRules.OK to "Sí",UniformRules.BAD to "No",UniformRules.NA to "No aplica").forEach{(code,label)->
+                        listOf(UniformRules.OK to "Cumple",UniformRules.BAD to "No cumple",UniformRules.NA to "No aplica").forEach{(code,label)->
                             val semantic=when(code){UniformRules.OK->"success";UniformRules.BAD->"danger";else->"neutral"}
                             FilterChip(selected=answer?.status==code,onClick={onAnswer(code)},enabled=!finalized&&!busy,
-                                label={Text(label)},colors=FilterChipDefaults.filterChipColors(
+                                modifier=Modifier.heightIn(min=48.dp),label={Text(label)},colors=FilterChipDefaults.filterChipColors(
                                     selectedContainerColor=semanticBackground(semantic),selectedLabelColor=semanticForeground(semantic)))
                         }
                     }
                 }
             }
             BoxWithConstraints(Modifier.fillMaxWidth()){
-                if(maxWidth>=450.dp)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                if(maxWidth>=600.dp)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     Column(Modifier.weight(1f)){details()}
                     buttons()

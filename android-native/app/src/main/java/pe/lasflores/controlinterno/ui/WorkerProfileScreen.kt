@@ -112,7 +112,20 @@ internal fun WorkerProfileScreen(person:StaffEntity,repository:ReportRepository,
                 item{WorkerMetric("Materiales",snapshot.currentDeliveryUnits.toString(),"Unidades entregadas vigentes en este período"){tab="materiales"}}
             }
             "uniformes"->{
-                item{if(uniformVm!=null)Button(onClick={intelligence=true},modifier=Modifier.fillMaxWidth()){Text("Abrir Uniform Intelligence")};Text("Inspecciones de uniforme",style=MaterialTheme.typography.titleMedium);if(snapshot.inspections.isEmpty())Text("Sin inspecciones en este período.")}
+                item{
+                    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=LasFloresPalette.Forest)){
+                        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            Text("Conformidad inicial del mes",color=LasFloresPalette.BrandSoftText)
+                            Text(rate(snapshot.uniformPercent),style=MaterialTheme.typography.headlineLarge,color=LasFloresPalette.NightChampagne)
+                            Text("${snapshot.conforming} conformes de ${snapshot.finalized.size} finalizadas",
+                                color=androidx.compose.ui.graphics.Color.White)
+                            Text("Sin evaluación no equivale a incumplimiento.",style=MaterialTheme.typography.bodySmall,color=LasFloresPalette.BrandSoftText)
+                        }
+                    }
+                    if(uniformVm!=null)Button(onClick={intelligence=true},modifier=Modifier.fillMaxWidth()){Text("Abrir Uniform Intelligence")}
+                    Text("Inspecciones de uniforme",style=MaterialTheme.typography.titleMedium)
+                    if(snapshot.inspections.isEmpty())Text("Sin inspecciones en este período.")
+                }
                 items(snapshot.inspections,key={it.id}){i->
                     val ans=snapshot.answers.filter{it.inspectionId==i.id}
                     val result=UniformDaySnapshot(i.dateIso,answers=ans,events=snapshot.events.filter{it.inspectionId==i.id}).statusFor(i)

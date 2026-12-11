@@ -2,6 +2,13 @@ package pe.lasflores.controlinterno.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,35 +36,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pe.lasflores.controlinterno.data.StaffEntity
+import pe.lasflores.controlinterno.data.UniformInspectionEntity
+import pe.lasflores.controlinterno.domain.UniformRules
 
 /** Consulta del historial; el borrado explícito se reserva para revisiones creadas por error. */
 @Composable
-fun UniformHistoryAdmin(people: List<StaffEntity>, vm: UniformViewModel) {
+fun UniformHistoryAdmin(people: List<StaffEntity>, vm: UniformViewModel,
+    staffId:String?=null,onClearStaff:()->Unit={},onBackToReview:()->Unit={}) {
     val history by vm.history.collectAsState()
     val audit by vm.auditHistory.collectAsState()
     val saved by vm.saveStatus.collectAsState()
     var deleting by remember{mutableStateOf<pe.lasflores.controlinterno.data.UniformInspectionEntity?>(null)}
-    var nameFilter by rememberSaveable { mutableStateOf("") }
-    var dateFilter by rememberSaveable { mutableStateOf("") }
-    var roleFilter by rememberSaveable { mutableStateOf("all") }
+    var nameFilter by rememberSaveable(staffId) { mutableStateOf("") }
+    var dateFilter by rememberSaveable(staffId) { mutableStateOf("") }
+    var roleFilter by rememberSaveable(staffId) { mutableStateOf("all") }
+    var resultFilter by rememberSaveable(staffId) { mutableStateOf("all") }
     var showAudits by rememberSaveable { mutableStateOf(true) }
     val names = remember(people) { people.associate { it.id to it.fullName } }
     val base = history.filter {
+        (staffId==null || it.staffId==staffId) &&
         (nameFilter.isBlank() ||
             (names[it.staffId] ?: it.staffId).contains(nameFilter, ignoreCase = true)) &&
         (dateFilter.isBlank() || it.dateIso.startsWith(dateFilter.trim()))
     }
-    val visible=base.filter{roleFilter=="all"||it.roleSnapshot==roleFilter}
-    val stats=UniformRoleRules.stats(visible)
+    val scoped=base.filter{roleFilter=="all"||it.roleSnapshot==roleFilter}
+    val visible=scoped.filter{matchesUniformHistoryResult(it,resultFilter)}
+        .sortedWith(compareByDescending<UniformInspectionEntity>{it.dateIso}.thenByDescending{it.updatedAtMillis})
+    // Los filtros de resultado no cambian el denominador de conformidad del período.
+    val stats=UniformRoleRules.stats(scoped)
+    val auditByInspection=remember(audit){audit.groupBy{it.inspectionId}}
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Historial de uniformes", style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold)
+            Text(if(staffId==null)"Historial de uniformidad" else "Historial individual",
+                style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+            if(staffId!=null){
+                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=LasFloresPalette.Forest)){
+                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text(names[staffId]?:staffId,style=MaterialTheme.typography.titleLarge,color=androidx.compose.ui.graphics.Color.White)
+                        Text("Registros de este colaborador",color=LasFloresPalette.BrandSoftText)
+                        TextButton(onClick=onClearStaff){Text("Ver todos los colaboradores",color=LasFloresPalette.NightChampagne)}
+                    }
+                }
+                OutlinedButton(onClick=onBackToReview,modifier=Modifier.fillMaxWidth()){Text("Volver a revisión")}
+            }
             Text("El resultado inicial y los eventos de corrección se conservan por separado.",
                 style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(value = nameFilter, onValueChange = { nameFilter = it.take(100) },
-                label = { Text("Buscar trabajador") }, modifier = Modifier.fillMaxWidth())
+            if(staffId==null)OutlinedTextField(value = nameFilter, onValueChange = { nameFilter = it.take(100) },
+                label = { Text("Buscar trabajador") }, modifier = Modifier.fillMaxWidth(),singleLine=true)
             OutlinedTextField(value = dateFilter, onValueChange = { dateFilter = it.take(10) },
                 label = { Text("Fecha o mes (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth())
             LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -65,6 +91,14 @@ fun UniformHistoryAdmin(people: List<StaffEntity>, vm: UniformViewModel) {
                     FilterChip(selected=roleFilter==code,onClick={roleFilter=code},label={Text(label)})
                 }
             }
+            LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                items(listOf("all" to "Todos","ok" to "Conformes","observed" to "Observadas","draft" to "Borradores")){(code,label)->
+                    FilterChip(selected=resultFilter==code,onClick={resultFilter=code},
+                        label={Text(label+" · "+scoped.count{matchesUniformHistoryResult(it,code)})})
+                }
+            }
+            if(nameFilter.isNotBlank()||dateFilter.isNotBlank()||roleFilter!="all"||resultFilter!="all")
+                TextButton(onClick={nameFilter="";dateFilter="";roleFilter="all";resultFilter="all"}){Text("Limpiar filtros")}
             FilterChip(selected = showAudits, onClick = { showAudits = !showAudits },
                 label = { Text("Mostrar eventos de auditoría") })
             Text(visible.size.toString() + " inspecciones encontradas")
@@ -83,18 +117,35 @@ fun UniformHistoryAdmin(people: List<StaffEntity>, vm: UniformViewModel) {
             }
         }
         items(visible, key = { it.id }) { record ->
-            val events = audit.filter { it.inspectionId == record.id }
-            Card {
+            val events = auditByInspection[record.id].orEmpty().sortedBy{it.atMillis}
+            Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(names[record.staffId] ?: record.staffId, fontWeight = FontWeight.Bold)
-                    Text(record.dateIso + " · " + record.roleSnapshot)
-                    Text("Resultado inicial: " + (record.initialResult ?: "Borrador"))
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Column(Modifier.weight(1f)){
+                            Text(record.dateIso,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(names[record.staffId] ?: record.staffId,style=MaterialTheme.typography.titleMedium)
+                            Text(UniformRoleRules.label(record.roleSnapshot),style=MaterialTheme.typography.bodySmall)
+                        }
+                        val kind=when{
+                            record.workflow!="FINALIZED"->"warning"
+                            record.initialResult==UniformRules.CONFORME->"success"
+                            record.initialResult==UniformRules.OBSERVADO->"danger"
+                            else->"neutral"
+                        }
+                        Box(Modifier.background(semanticBackground(kind),RoundedCornerShape(8.dp)).padding(8.dp)){
+                            Text(if(record.workflow!="FINALIZED")"Borrador" else
+                                when(record.initialResult){UniformRules.CONFORME->"Conforme";UniformRules.OBSERVADO->"Observado";else->"Sin resultado"},
+                                color=semanticForeground(kind),style=MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Text("Resultado inicial: " + (record.initialResult ?: "Sin resultado"),style=MaterialTheme.typography.bodySmall)
                     Text(if (record.workflow == "FINALIZED") "Finalizada" else "En revisión",
-                        color = MaterialTheme.colorScheme.primary)
+                        color = MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelMedium)
                     TextButton(enabled=saved!="Guardando…",onClick={deleting=record}){
                         Text("Eliminar revisión errónea",color=MaterialTheme.colorScheme.error)
                     }
                     if (showAudits) {
+                        Text("Auditoría · "+events.size+" eventos",style=MaterialTheme.typography.labelLarge)
                         events.forEach { event ->
                             val action = when (event.action) {
                                 "CORREGIR" -> "Corrección verificada"
@@ -115,4 +166,12 @@ fun UniformHistoryAdmin(people: List<StaffEntity>, vm: UniformViewModel) {
     }
     deleting?.let{record->UniformDeleteDialog(record,names[record.staffId]?:record.staffId,
         onDismiss={deleting=null},onConfirm={vm.deleteMistakenInspection(record);deleting=null})}
+}
+
+/** Filtros de lectura; no alteran los registros originales. */
+internal fun matchesUniformHistoryResult(record:UniformInspectionEntity,filter:String):Boolean = when(filter){
+    "ok"->record.workflow=="FINALIZED"&&record.initialResult==UniformRules.CONFORME
+    "observed"->record.workflow=="FINALIZED"&&record.initialResult==UniformRules.OBSERVADO
+    "draft"->record.workflow!="FINALIZED"
+    else->true
 }
