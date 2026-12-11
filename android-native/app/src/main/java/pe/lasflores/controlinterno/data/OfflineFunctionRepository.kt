@@ -37,6 +37,47 @@ class OfflineFunctionRepository(
         ))
     }
 
+    /** Instalación explícita e idempotente; conserva las tareas editadas y su historial. */
+    suspend fun installActivityCatalog() = db.withWriteTransaction {
+        val existing = dao.allTasks().map { it.id }.toSet()
+        pe.lasflores.controlinterno.domain.ActivityFunctionRules.tasks()
+            .filter { it.id !in existing }.forEach { dao.upsertTask(it) }
+    }
+
+    /** Asignación por checklist, atómica: no crea duplicados ni asigna a descansos. */
+    suspend fun assignActivityBatch(day:String, taskIds:Set<String>, personId:String) {
+        StaffScheduleRules.parseDate(day)
+        require(taskIds.isNotEmpty()) { "Selecciona actividades." }
+        require(taskIds.all { pe.lasflores.controlinterno.domain.ActivityFunctionRules.isActivity(it) }) {
+            "Selecciona solo actividades del checklist."
+        }
+        db.withWriteTransaction {
+            val person=staff.getById(personId) ?: error("Trabajador no encontrado.")
+            require(StaffScheduleRules.isScheduled(StaffScheduleRules.status(person,day,
+                staff.vacationsOnDate(personId,day),listOfNotNull(staff.overrideOnDate(personId,day))))) {
+                "El trabajador no está programado."
+            }
+            val tasks=taskIds.map { dao.getTask(it) ?: error("Actividad no encontrada.") }
+            require(tasks.all { it.isActive && it.periodicity=="DIARIA" }) {
+                "Hay una actividad desactivada o de frecuencia distinta a diaria."
+            }
+            val now=System.currentTimeMillis()
+            for(task in tasks) {
+                if(dao.getActive(day,personId,task.id)!=null) continue
+                val check=FunctionCheckEntity(
+                    id=UUID.randomUUID().toString(),dateIso=day,staffId=personId,
+                    staffNameSnapshot=person.fullName,taskId=task.id,
+                    taskLabelSnapshot=task.label,areaSnapshot=task.area,
+                    periodicitySnapshot=task.periodicity,result=FunctionRules.PENDING,
+                    note="",correctedAtMillis=null,correctionNote="",voidedAtMillis=null,
+                    createdAtMillis=now,updatedAtMillis=now
+                )
+                dao.upsertCheck(check)
+                audit(check.id,"ASIGNAR","",FunctionRules.PENDING,"","Asignación por checklist")
+            }
+        }
+    }
+
     suspend fun saveTask(
         id: String?, label: String, area: String, period: String
     ) {
