@@ -44,7 +44,7 @@ internal object LasFloresPalette {
     val Ivory = Color(0xFFF8F5ED)
     val Charcoal = Color(0xFF202B25)
     val Success = Color(0xFF216B48)
-    val Warning = Color(0xFF9A6210)
+    val Warning = Color(0xFF89570E)
     val Danger = Color(0xFFB3261E)
     val Muted = Color(0xFF55645B)
     val NightBackground = Color(0xFF111C17)
@@ -96,7 +96,11 @@ internal val LasFloresColors = lightColorScheme(
     surfaceContainerLow = Color(0xFFFBF9F3),
     surfaceContainer = Color(0xFFF2F0E7),
     surfaceContainerHigh = Color(0xFFECECE2),
-    surfaceContainerHighest = Color(0xFFE5E8DE)
+    surfaceContainerHighest = Color(0xFFE5E8DE),
+    inverseSurface = LasFloresPalette.DeepForest,
+    inverseOnSurface = LasFloresPalette.NightText,
+    inversePrimary = LasFloresPalette.NightMint,
+    surfaceTint = LasFloresPalette.Forest
 )
 
 /** Tema nocturno independiente: fondos oscuros y controles de alto contraste. */
@@ -129,7 +133,11 @@ internal val LasFloresDarkColors = darkColorScheme(
     surfaceContainerLow = LasFloresPalette.NightSurface,
     surfaceContainer = Color(0xFF1F3027),
     surfaceContainerHigh = LasFloresPalette.NightElevated,
-    surfaceContainerHighest = Color(0xFF30463A)
+    surfaceContainerHighest = Color(0xFF30463A),
+    inverseSurface = LasFloresPalette.Ivory,
+    inverseOnSurface = LasFloresPalette.Charcoal,
+    inversePrimary = LasFloresPalette.Forest,
+    surfaceTint = LasFloresPalette.NightMint
 )
 
 /** La semántica no depende únicamente del color: cada chip mantiene su texto. */
