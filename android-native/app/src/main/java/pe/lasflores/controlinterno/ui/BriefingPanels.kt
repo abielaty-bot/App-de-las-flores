@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -83,18 +85,33 @@ internal fun BriefingCommunicationDialog(record:BriefingAttendanceEntity,time:St
 @Composable
 fun BriefingPendingPanel(records:List<BriefingAttendanceEntity>,sessions:List<BriefingSessionEntity>,date:String,vm:BriefingViewModel) {
     var all by rememberSaveable{mutableStateOf(true)}
+    var query by rememberSaveable{mutableStateOf("")}
+    var confirmOnly by rememberSaveable{mutableStateOf(false)}
     var chosen by remember{mutableStateOf<BriefingAttendanceEntity?>(null)}
     val index=sessions.associateBy{it.dateIso to it.groupHour}
-    val filtered=records.filter{all||it.dateIso==date}
+    val scoped=records.filter{all||it.dateIso==date}
+    val filtered=scoped.filter{it.staffNameSnapshot.contains(query.trim(),true) &&
+        (!confirmOnly||it.communicationState=="PENDIENTE_CONFIRMAR")}
+        .sortedWith(compareBy<BriefingAttendanceEntity>{it.dateIso}.thenBy{it.groupHour}.thenBy{it.staffNameSnapshot.lowercase()})
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(14.dp),
         verticalArrangement=Arrangement.spacedBy(9.dp)){
         item{
             Text("Por informar",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-            Text("Seguimiento presencial · "+filtered.size+" pendientes")
+            Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=LasFloresPalette.Forest)){
+                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Text("Seguimiento presencial",color=LasFloresPalette.BrandSoftText)
+                    Text(scoped.size.toString()+" pendientes",style=MaterialTheme.typography.headlineMedium,color=LasFloresPalette.NightChampagne)
+                    Text(scoped.count{it.communicationState=="PENDIENTE_CONFIRMAR"}.toString()+" por confirmar",color=Color.White)
+                }
+            }
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 FilterChip(selected=all,onClick={all=true},label={Text("Todas las fechas")})
                 FilterChip(selected=!all,onClick={all=false},label={Text("Fecha elegida")})
             }
+            OutlinedTextField(value=query,onValueChange={query=it.take(100)},singleLine=true,
+                label={Text("Buscar colaborador")},modifier=Modifier.fillMaxWidth())
+            FilterChip(selected=confirmOnly,onClick={confirmOnly=!confirmOnly},label={Text("Solo por confirmar")})
+            Text("${filtered.size} registros visibles · más antiguos primero",style=MaterialTheme.typography.bodySmall)
         }
         items(filtered,key={it.id}){item->
             val time=index[item.dateIso to item.groupHour]?.let(BriefingRules::timeLabel)?:BriefingRules.legacyTime(item.groupHour)
@@ -109,7 +126,7 @@ fun BriefingPendingPanel(records:List<BriefingAttendanceEntity>,sessions:List<Br
                 }
             }
         }
-        if(filtered.isEmpty())item{Text("No hay comunicaciones pendientes.")}
+        if(filtered.isEmpty())item{Text(if(scoped.isEmpty())"No hay comunicaciones pendientes." else "No hay pendientes con estos filtros.")}
     }
     chosen?.let{item->
         BriefingCommunicationDialog(item,index[item.dateIso to item.groupHour]?.let(BriefingRules::timeLabel).orEmpty(),vm,{chosen=null})
@@ -140,15 +157,26 @@ fun BriefingHistoryPanel(records:List<BriefingAttendanceEntity>,sessions:List<Br
     var scope by rememberSaveable{mutableStateOf("day")}
     var query by rememberSaveable{mutableStateOf("")}
     var audit by rememberSaveable{mutableStateOf(false)}
+    var resultFilter by rememberSaveable{mutableStateOf("all")}
     val selectedSessions=sessions.filter{dateInScope(it.dateIso,date,scope)}
     val index=selectedSessions.associateBy{it.dateIso to it.groupHour}
-    val filtered=records.filter{dateInScope(it.dateIso,date,scope)&&it.staffNameSnapshot.contains(query,true)}
+    val matching=records.filter{dateInScope(it.dateIso,date,scope)&&it.staffNameSnapshot.contains(query,true)}
+    val filtered=matching.filter{matchesBriefingRoster(resultFilter,it)}
+        .sortedWith(compareByDescending<BriefingAttendanceEntity>{it.dateIso}.thenByDescending{it.updatedAtMillis})
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         item{
             Text("Historial de briefings",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             PeriodChips(scope,{scope=it},true)
             OutlinedTextField(value=query,onValueChange={query=it.take(100)},label={Text("Buscar trabajador")},modifier=Modifier.fillMaxWidth())
             TextButton(onClick={audit=!audit}){Text(if(audit)"Ver registros" else "Ver auditoría")}
+            if(!audit)LazyRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                items(listOf("all" to "Todos","attended" to "Asistió","table" to "En mesa",
+                    "pending" to "Por informar","missed" to "No asistió")){(id,label)->
+                    FilterChip(selected=resultFilter==id,onClick={resultFilter=id},
+                        label={Text(label+" · "+matching.count{matchesBriefingRoster(id,it)})})
+                }
+            }
+            if(!audit)Text("${filtered.size} registros de asistencia",style=MaterialTheme.typography.bodySmall)
         }
         if(audit){
             items(events.filter{dateInScope(it.dateIso,date,scope)}.take(200),key={it.id}){event->
@@ -181,7 +209,8 @@ fun BriefingHistoryPanel(records:List<BriefingAttendanceEntity>,sessions:List<Br
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text(record.staffNameSnapshot,fontWeight=FontWeight.Bold)
                         Text(record.dateIso+" · "+(s?.let(BriefingRules::timeLabel)?:BriefingRules.legacyTime(record.groupHour)))
-                        Text(BriefingRules.label(record.presence)+" · "+BriefingRules.communicationLabel(record))
+                        BriefingStatusLabel(record)
+                        Text(BriefingRules.communicationLabel(record),style=MaterialTheme.typography.bodySmall)
                         if(s?.status=="CANCELADO")Text("Sesión cancelada · no cuenta en estadísticas")
                         if(record.communicationResponsible.isNotBlank())Text("Responsable: "+record.communicationResponsible)
                         if(record.communicationNote.isNotBlank())Text(record.communicationNote,style=MaterialTheme.typography.bodySmall)
@@ -222,8 +251,13 @@ fun BriefingStatisticsPanel(records:List<BriefingAttendanceEntity>,sessions:List
                     Text("Sesiones canceladas: "+scoped.count{it.status=="CANCELADO"})
                     Text("Asistencias registradas: "+stats.attended+" / "+stats.registered)
                     Text("Participantes únicos: "+data.filter{it.presence==BriefingRules.ASISTIO}.map{it.staffId}.distinct().size)
-                    Text("Participación: "+stats.attendancePercentage+"% · Comunicación: "+stats.communicationPercentage+"%")
-                    Text("No asistieron: "+stats.missed+" · Por informar: "+stats.pending)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        BriefingMetricTile(stats.attended,"Asistencias","success",Modifier.weight(1f))
+                        BriefingMetricTile(stats.pending,"Por informar","warning",Modifier.weight(1f))
+                        BriefingMetricTile(stats.missed,"No asistieron","danger",Modifier.weight(1f))
+                    }
+                    Text(if(stats.registered==0)"Participación y comunicación: sin registros"
+                        else "Participación: "+stats.attendancePercentage+"% · Comunicación: "+stats.communicationPercentage+"%")
                     Text("Solo sesiones realizadas o históricas. Los porcentajes usan registros explícitos; sin registrar no es falta.",style=MaterialTheme.typography.bodySmall)
                 }
             }
@@ -234,7 +268,8 @@ fun BriefingStatisticsPanel(records:List<BriefingAttendanceEntity>,sessions:List
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text(p.fullName,fontWeight=FontWeight.Bold)
                     Text("Registros: "+result.registered+" · Asistió: "+result.attended+" · Por informar: "+result.pending)
-                    Text("Participación: "+result.attendancePercentage+"% · Comunicación: "+result.communicationPercentage+"%",style=MaterialTheme.typography.bodySmall)
+                    Text(if(result.registered==0)"Sin registros evaluables" else
+                        "Participación: "+result.attendancePercentage+"% · Comunicación: "+result.communicationPercentage+"%",style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
