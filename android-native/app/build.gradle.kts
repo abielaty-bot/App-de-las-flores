@@ -18,8 +18,8 @@ android {
         applicationId = "pe.lasflores.controlinterno"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40038
-        versionName = "4.0038"
+        versionCode = 40039
+        versionName = "4.0039"
     }
 
     signingConfigs {
