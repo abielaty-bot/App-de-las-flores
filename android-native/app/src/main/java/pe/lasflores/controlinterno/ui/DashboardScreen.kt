@@ -135,7 +135,7 @@ internal fun DashboardScreen(
                 Modifier.fillMaxWidth()
                     .background(
                         Brush.linearGradient(listOf(
-                            LasFloresPalette.DeepPlum,LasFloresPalette.Burgundy
+                            LasFloresPalette.DeepForest,LasFloresPalette.Forest
                         )),
                         RoundedCornerShape(22.dp)
                     ).padding(18.dp)
@@ -146,12 +146,12 @@ internal fun DashboardScreen(
                         contentDescription=null,modifier=Modifier.size(72.dp))
                     Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
                         Text("LAS FLORES",
-                            style=MaterialTheme.typography.titleLarge,
+                            style=LasFloresBrandTitle,
                             color=Color.White,fontWeight=FontWeight.Bold)
                         Text("Control interno · Supervisión diaria",
                             style=MaterialTheme.typography.bodyMedium,
-                            color=Color(0xFFF2D9CC))
-                        Text(label,color=Color(0xFFFFE2B4),
+                            color=LasFloresPalette.BrandSoftText)
+                        Text(label,color=LasFloresPalette.NightChampagne,
                             style=MaterialTheme.typography.labelLarge)
                     }
                 }

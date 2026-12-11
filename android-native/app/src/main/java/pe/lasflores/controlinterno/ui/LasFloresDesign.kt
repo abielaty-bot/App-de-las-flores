@@ -28,93 +28,108 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import android.app.DatePickerDialog
 import androidx.compose.ui.platform.LocalContext
 import java.time.LocalDate
 
+/** Las Flores Premium: verde institucional, marfil y champán.
+ * Los alias históricos preservan la compatibilidad con los módulos existentes.
+ */
 internal object LasFloresPalette {
-    val Burgundy = Color(0xFF672638)
-    val DeepPlum = Color(0xFF351C27)
-    val Champagne = Color(0xFFC49A55)
-    val Ivory = Color(0xFFF8F5F0)
-    val Charcoal = Color(0xFF25212A)
+    val Forest = Color(0xFF103D2D)
+    val DeepForest = Color(0xFF092C21)
+    val Champagne = Color(0xFFD4B574)
+    val Ivory = Color(0xFFF8F5ED)
+    val Charcoal = Color(0xFF202B25)
     val Success = Color(0xFF216B48)
     val Warning = Color(0xFF9A6210)
     val Danger = Color(0xFFB3261E)
-    val Muted = Color(0xFF75666C)
-    // Borgoña Nocturno: marca, superficies, textos y tres estados accesibles.
-    val NightBackground = Color(0xFF171519)
-    val NightSurface = Color(0xFF242026)
-    val NightElevated = Color(0xFF302831)
-    val NightBurgundy = Color(0xFF873650)
-    val NightChampagne = Color(0xFFDCB98A)
-    val NightText = Color(0xFFF7F1EE)
-    val NightBlush = Color(0xFFD8A0B1)
+    val Muted = Color(0xFF55645B)
+    val NightBackground = Color(0xFF111C17)
+    val NightSurface = Color(0xFF182720)
+    val NightElevated = Color(0xFF24372D)
+    val NightForest = Color(0xFF28513D)
+    val NightChampagne = Color(0xFFE3C48A)
+    val NightText = Color(0xFFF7F3E8)
+    val NightMint = Color(0xFFA9D8BF)
+    val NightMuted = Color(0xFFC2CEC3)
+    val BrandSoftText = Color(0xFFF0E7D6)
+    val DrawerSelected = Color(0xFFF1E4C4)
+    val DrawerSelectedDark = Color(0xFF355745)
+
+    // Compatibilidad durante el rediseño gradual; no representan borgoña.
+    val Burgundy = Forest
+    val DeepPlum = DeepForest
+    val NightBurgundy = NightForest
+    val NightBlush = NightMint
 }
 
-/** Tokens cromáticos compartidos; el champán no se usa para texto pequeño sobre blanco. */
+/** El champán se reserva para acentos o fondos con texto oscuro. */
 internal val LasFloresColors = lightColorScheme(
-    primary = LasFloresPalette.Burgundy,
+    primary = LasFloresPalette.Forest,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFF2DCE2),
-    onPrimaryContainer = Color(0xFF421622),
-    secondary = Color(0xFF74563A),
+    primaryContainer = Color(0xFFDCEBDF),
+    onPrimaryContainer = Color(0xFF103D2D),
+    secondary = Color(0xFF70572C),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF5E9D7),
-    onSecondaryContainer = Color(0xFF432A16),
-    tertiary = Color(0xFF78602D),
+    secondaryContainer = Color(0xFFF1E4C4),
+    onSecondaryContainer = Color(0xFF3C2D15),
+    tertiary = Color(0xFF6F552A),
     onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFF5E8C9),
+    onTertiaryContainer = Color(0xFF3C2D15),
     background = LasFloresPalette.Ivory,
     onBackground = LasFloresPalette.Charcoal,
-    surface = Color(0xFFFFFDFC),
+    surface = Color(0xFFFFFDF8),
     onSurface = LasFloresPalette.Charcoal,
-    surfaceVariant = Color(0xFFF4EAE4),
-    onSurfaceVariant = Color(0xFF61575A),
-    outline = Color(0xFF867A7C),
-    outlineVariant = Color(0xFFE5D7D2),
+    surfaceVariant = Color(0xFFE9ECE4),
+    onSurfaceVariant = Color(0xFF46564C),
+    outline = Color(0xFF69796D),
+    outlineVariant = Color(0xFFD7DDD3),
     error = LasFloresPalette.Danger,
     onError = Color.White,
+    errorContainer = Color(0xFFFCE9E6),
+    onErrorContainer = Color(0xFF741B15),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFFFBF8),
-    surfaceContainer = Color(0xFFF6EEE8),
-    surfaceContainerHigh = Color(0xFFF0E5DF),
-    surfaceContainerHighest = Color(0xFFECE0DA)
+    surfaceContainerLow = Color(0xFFFBF9F3),
+    surfaceContainer = Color(0xFFF2F0E7),
+    surfaceContainerHigh = Color(0xFFECECE2),
+    surfaceContainerHighest = Color(0xFFE5E8DE)
 )
 
-/** M3 usa un borgoña aclarado como color de contenido táctil: es legible sobre carbón.
- * El borgoña de marca más intenso permanece en encabezados y superficies destacadas.
- */
+/** Tema nocturno independiente: fondos oscuros y controles de alto contraste. */
 internal val LasFloresDarkColors = darkColorScheme(
-    primary = LasFloresPalette.NightBlush,
-    onPrimary = Color(0xFF24151D),
-    primaryContainer = LasFloresPalette.NightBurgundy,
-    onPrimaryContainer = Color.White,
+    primary = LasFloresPalette.NightMint,
+    onPrimary = Color(0xFF102D22),
+    primaryContainer = LasFloresPalette.NightForest,
+    onPrimaryContainer = LasFloresPalette.NightText,
     secondary = LasFloresPalette.NightChampagne,
-    onSecondary = Color(0xFF2B2026),
-    secondaryContainer = LasFloresPalette.NightBurgundy,
-    onSecondaryContainer = Color.White,
+    onSecondary = Color(0xFF35280F),
+    secondaryContainer = Color(0xFF493C25),
+    onSecondaryContainer = Color(0xFFF7E4B9),
     tertiary = LasFloresPalette.NightChampagne,
-    onTertiary = Color(0xFF2B2026),
-    tertiaryContainer = Color(0xFF493824),
+    onTertiary = Color(0xFF35280F),
+    tertiaryContainer = Color(0xFF493C25),
     onTertiaryContainer = Color(0xFFFFE4B3),
     background = LasFloresPalette.NightBackground,
     onBackground = LasFloresPalette.NightText,
     surface = LasFloresPalette.NightSurface,
     onSurface = LasFloresPalette.NightText,
     surfaceVariant = LasFloresPalette.NightElevated,
-    onSurfaceVariant = Color(0xFFCDBFC4),
-    outline = Color(0xFFB29EA8),
-    outlineVariant = Color(0xFF55454E),
-    error = Color(0xFFFF9AA2),
-    onError = Color(0xFF491C25),
-    errorContainer = Color(0xFF4B2833),
-    onErrorContainer = Color(0xFFFFCDD3),
-    surfaceContainerLowest = Color(0xFF171519),
+    onSurfaceVariant = LasFloresPalette.NightMuted,
+    outline = Color(0xFF9CAF9F),
+    outlineVariant = Color(0xFF40584A),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF571E19),
+    errorContainer = Color(0xFF502C28),
+    onErrorContainer = Color(0xFFFFDAD6),
+    surfaceContainerLowest = LasFloresPalette.NightBackground,
     surfaceContainerLow = LasFloresPalette.NightSurface,
-    surfaceContainer = Color(0xFF29232B),
+    surfaceContainer = Color(0xFF1F3027),
     surfaceContainerHigh = LasFloresPalette.NightElevated,
-    surfaceContainerHighest = Color(0xFF3B313B)
+    surfaceContainerHighest = Color(0xFF30463A)
 )
 
 /** La semántica no depende únicamente del color: cada chip mantiene su texto. */
@@ -125,7 +140,7 @@ internal fun semanticBackground(kind: String): Color {
     val dark = LocalLasFloresDark.current
     return if(dark) when(kind) {
         "success" -> Color(0xFF254333)
-        "danger" -> Color(0xFF4B2833)
+        "danger" -> Color(0xFF502C28)
         "warning" -> Color(0xFF493824)
         "corrected" -> Color(0xFF463626)
         else -> LasFloresPalette.NightElevated
@@ -145,7 +160,7 @@ internal fun semanticForeground(kind: String): Color {
         "success" -> Color(0xFF7DD2A2)
         "danger" -> Color(0xFFFF9AA2)
         "warning", "corrected" -> Color(0xFFF2C578)
-        else -> Color(0xFFCDBFC4)
+        else -> Color(0xFFC2CEC3)
     } else when(kind) {
         "success" -> LasFloresPalette.Success
         "danger" -> LasFloresPalette.Danger
@@ -163,19 +178,25 @@ internal val LasFloresShapes = Shapes(
     extraLarge = RoundedCornerShape(26.dp)
 )
 
+/** Serif únicamente para identidad de marca; datos y controles conservan sans serif. */
+internal val LasFloresBrandTitle = TextStyle(
+    fontFamily = FontFamily.Serif, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+    lineHeight = 30.sp
+)
+
 internal val LasFloresTypography = Typography(
-    headlineSmall = TextStyle(
-        fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 29.sp
-    ),
-    titleLarge = TextStyle(
-        fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp
-    ),
-    titleMedium = TextStyle(
-        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp
-    ),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp),
+    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 35.sp),
+    headlineSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp),
+    titleSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp),
+    bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 12.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp),
+    labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp)
 )
 
 @OptIn(ExperimentalLayoutApi::class)

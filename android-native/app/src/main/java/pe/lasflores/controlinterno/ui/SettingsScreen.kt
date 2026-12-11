@@ -61,9 +61,9 @@ internal fun SettingsScreen(
                         Triple(LasFloresThemeMode.AUTOMATIC, "Automático",
                             "Sigue el modo claro u oscuro de Android."),
                         Triple(LasFloresThemeMode.LIGHT, "Claro",
-                            "Fondo marfil y acentos borgoña."),
-                        Triple(LasFloresThemeMode.DARK, "Oscuro · Borgoña Nocturno",
-                            "Fondo ciruela, tarjetas carbón y detalles champán.")
+                            "Fondo marfil y verde institucional."),
+                        Triple(LasFloresThemeMode.DARK, "Oscuro · Verde Nocturno",
+                            "Fondo verde profundo, tarjetas oscuras y detalles champán.")
                     ).forEach { (item, label, description) ->
                         Row(
                             modifier = Modifier.fillMaxWidth()
@@ -103,7 +103,7 @@ internal fun SettingsScreen(
                 Text("Identidad visual", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        LasFloresPalette.Burgundy,
+                        LasFloresPalette.Forest,
                         LasFloresPalette.Champagne,
                         MaterialTheme.colorScheme.surface,
                         MaterialTheme.colorScheme.background

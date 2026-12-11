@@ -149,7 +149,7 @@ internal fun IncidentDesignedDashboard(incidents:List<IncidentEntity>,selected:I
         }
         item{
             Button(onClick=onNew,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
-                colors=ButtonDefaults.buttonColors(containerColor=LasFloresPalette.Burgundy,contentColor=Color.White)){
+                colors=ButtonDefaults.buttonColors(containerColor=LasFloresPalette.Forest,contentColor=Color.White)){
                 Text("+ Registrar incidente",fontWeight=FontWeight.Bold)
             }
         }
@@ -288,7 +288,7 @@ internal fun IncidentDetailCard(case:IncidentEntity,actions:List<IncidentActionE
             TextButton(onClick=onDismiss){Text("Cerrar")}
             if(case.status!=IncidentRules.ANULADO)OutlinedButton(onClick=onEdit){Text("Editar información")}
             if(IncidentRules.isOpen(case))OutlinedButton(onClick=onVoid){Text("Anular")}
-            if(case.status!=IncidentRules.ANULADO)Button(onClick=onFollowup,colors=ButtonDefaults.buttonColors(containerColor=LasFloresPalette.Burgundy,contentColor=Color.White)){
+            if(case.status!=IncidentRules.ANULADO)Button(onClick=onFollowup,colors=ButtonDefaults.buttonColors(containerColor=LasFloresPalette.Forest,contentColor=Color.White)){
                 Text(if(case.status==IncidentRules.CERRADO)"Reabrir caso" else "+ Registrar seguimiento",fontWeight=FontWeight.Bold)
             }
         }

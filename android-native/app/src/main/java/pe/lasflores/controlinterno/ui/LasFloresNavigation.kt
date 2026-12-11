@@ -112,12 +112,12 @@ internal fun LasFloresAppShell(screen:String,onNavigate:(String)->Unit,unreadNot
         val drawerWidth=minOf(340.dp,maxWidth*0.68f).coerceAtLeast(minOf(240.dp,maxWidth))
         ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=true,
             drawerContent={
-                ModalDrawerSheet(modifier=Modifier.width(drawerWidth),drawerContainerColor=LasFloresPalette.DeepPlum,
+                ModalDrawerSheet(modifier=Modifier.width(drawerWidth),drawerContainerColor=LasFloresPalette.DeepForest,
                     drawerContentColor=Color.White) {
                     Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         .padding(horizontal=12.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Text("LAS FLORES",color=Color.White,fontWeight=FontWeight.Bold,
-                            style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(start=14.dp,top=7.dp))
+                            style=LasFloresBrandTitle,modifier=Modifier.padding(start=14.dp,top=7.dp))
                         Text("CONTROL INTERNO",color=LasFloresPalette.NightChampagne,
                             style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(start=14.dp,bottom=15.dp))
                         TextButton(onClick={scope.launch{drawer.close()}}){Text("Cerrar menú",color=LasFloresPalette.NightChampagne)}
@@ -125,7 +125,7 @@ internal fun LasFloresAppShell(screen:String,onNavigate:(String)->Unit,unreadNot
                             NavigationDrawerItem(label={Text(w.title)},selected=workspaceFor(screen)?.id==w.id,
                                 onClick={onNavigate(w.id);scope.launch{drawer.close()}},
                                 icon={Icon(painterResource(w.icon),contentDescription=null)},
-                                colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Color(0xFFF0DAC2),selectedTextColor=LasFloresPalette.DeepPlum,selectedIconColor=LasFloresPalette.DeepPlum,unselectedTextColor=Color.White,unselectedIconColor=LasFloresPalette.NightChampagne))
+                                colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=LasFloresPalette.DrawerSelected,selectedTextColor=LasFloresPalette.DeepForest,selectedIconColor=LasFloresPalette.DeepForest,unselectedTextColor=Color.White,unselectedIconColor=LasFloresPalette.NightChampagne))
                         }
                         Text("ACCESOS DIRECTOS",color=LasFloresPalette.NightChampagne,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(start=14.dp,top=12.dp))
                         destinations.filter{it.id in listOf("uniformes","briefings","funciones","incidentes","notifications")}.forEach{d->
@@ -133,9 +133,9 @@ internal fun LasFloresAppShell(screen:String,onNavigate:(String)->Unit,unreadNot
                                 onClick={onNavigate(d.id);scope.launch{drawer.close()}},
                                 icon={Icon(painterResource(d.icon),contentDescription=null)},
                                 colors=NavigationDrawerItemDefaults.colors(
-                                    selectedContainerColor=if(dark)Color(0xFF513542) else Color(0xFFF0DAC2),
-                                    selectedTextColor=if(dark)Color.White else LasFloresPalette.DeepPlum,
-                                    selectedIconColor=if(dark)LasFloresPalette.NightChampagne else LasFloresPalette.DeepPlum,
+                                    selectedContainerColor=if(dark)LasFloresPalette.DrawerSelectedDark else LasFloresPalette.DrawerSelected,
+                                    selectedTextColor=if(dark)Color.White else LasFloresPalette.DeepForest,
+                                    selectedIconColor=if(dark)LasFloresPalette.NightChampagne else LasFloresPalette.DeepForest,
                                     unselectedTextColor=Color.White,unselectedIconColor=LasFloresPalette.NightChampagne))
                         }
                     }
@@ -143,7 +143,7 @@ internal fun LasFloresAppShell(screen:String,onNavigate:(String)->Unit,unreadNot
             }) {
             Scaffold(containerColor=MaterialTheme.colorScheme.background,
                 topBar={Column{
-                    if(screen=="incidentes")Row(Modifier.fillMaxWidth().background(LasFloresPalette.Burgundy)
+                    if(screen=="incidentes")Row(Modifier.fillMaxWidth().background(LasFloresPalette.Forest)
                         .padding(horizontal=16.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         Image(painterResource(R.drawable.las_flores_tulip),contentDescription=null,modifier=Modifier.size(29.dp),contentScale=ContentScale.Fit)

@@ -21,7 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import android.app.Activity
-import android.graphics.Color as AndroidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import pe.lasflores.controlinterno.data.OfflineBackupManager
@@ -108,11 +108,11 @@ fun LasFloresScreen(
     SideEffect {
         activity?.window?.let { window ->
             @Suppress("DEPRECATION")
-            window.statusBarColor = AndroidColor.rgb(53, 28, 39)
+            window.statusBarColor = LasFloresPalette.DeepForest.toArgb()
             @Suppress("DEPRECATION")
             window.navigationBarColor =
-                if(darkTheme) AndroidColor.rgb(23, 21, 25)
-                else AndroidColor.rgb(248, 245, 240)
+                if(darkTheme) LasFloresPalette.NightBackground.toArgb()
+                else LasFloresPalette.Ivory.toArgb()
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = !darkTheme
