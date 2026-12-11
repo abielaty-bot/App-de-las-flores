@@ -48,6 +48,12 @@ class FunctionViewModel(private val repository: OfflineFunctionRepository): View
         }
     }
 
+    fun installActivityCatalog() = execute { repository.installActivityCatalog() }
+    fun assignActivityBatch(ids:Set<String>,staffId:String) {
+        val day=_date.value
+        execute { repository.assignActivityBatch(day,ids,staffId) }
+    }
+
     fun saveTask(id:String?,label:String,area:String,period:String) =
         execute { repository.saveTask(id,label,area,period) }
     fun setTaskActive(id:String,active:Boolean) = execute { repository.activeTask(id,active) }
