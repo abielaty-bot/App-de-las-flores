@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,8 +63,16 @@ import pe.lasflores.controlinterno.domain.MaterialRules
 import java.time.LocalDate
 
 @Composable
-fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: StaffViewModel) {
+fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: StaffViewModel,
+    inspectionRequest: Int = 0) {
     var section by rememberSaveable { mutableStateOf("inspecciones") }
+    var lastInspectionRequest by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(inspectionRequest) {
+        if(inspectionRequest != lastInspectionRequest) {
+            section = "inspecciones"
+            lastInspectionRequest = inspectionRequest
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         if(section!="ranking") Button(onClick={section="ranking"},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
             Text("Generar ranking de uniformidad (Excel)",fontWeight=FontWeight.Bold)

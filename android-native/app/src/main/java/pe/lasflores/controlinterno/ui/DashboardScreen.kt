@@ -1,7 +1,5 @@
 package pe.lasflores.controlinterno.ui
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,12 +25,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -41,6 +41,7 @@ import pe.lasflores.controlinterno.data.StaffEntity
 import pe.lasflores.controlinterno.data.StaffVacationEntity
 import pe.lasflores.controlinterno.data.UniformInspectionEntity
 import pe.lasflores.controlinterno.domain.StaffScheduleRules
+import pe.lasflores.controlinterno.domain.UniformRules
 import pe.lasflores.controlinterno.journey.JourneyEngine
 import pe.lasflores.controlinterno.journey.JourneyNavigation
 
@@ -96,6 +97,33 @@ internal data class DashboardStats(
     }
 }
 
+/** Cobertura del turno programado, no una calificación de cumplimiento.
+ * Los registros históricos fuera del turno siguen visibles en los otros informes.
+ */
+internal data class UniformTodayCoverage(
+    val scheduled: Int, val reviewed: Int, val conforming: Int, val observed: Int
+) {
+    val pending: Int get() = scheduled - reviewed
+    val progress: Float get() = if (scheduled == 0) 0f else reviewed.toFloat() / scheduled
+    val percent: Int? get() = if (scheduled == 0) null else (100L * reviewed / scheduled).toInt()
+
+    companion object {
+        fun calculate(today: String, people: List<StaffEntity>, vacations: List<StaffVacationEntity>,
+            overrides: List<StaffDayOverrideEntity>, inspections: List<UniformInspectionEntity>): UniformTodayCoverage {
+            val scheduledIds = people.filter {
+                StaffScheduleRules.isScheduled(StaffScheduleRules.status(it,today,vacations,overrides))
+            }.map { it.id }.toSet()
+            val completed = inspections.filter {
+                it.dateIso == today && it.staffId in scheduledIds && it.workflow == "FINALIZED" &&
+                    it.initialResult in setOf(UniformRules.CONFORME, UniformRules.OBSERVADO)
+            }.groupBy { it.staffId }.values.map { records -> records.maxByOrNull { it.updatedAtMillis }!! }
+            return UniformTodayCoverage(scheduledIds.size, completed.size,
+                completed.count { it.initialResult == UniformRules.CONFORME },
+                completed.count { it.initialResult == UniformRules.OBSERVADO })
+        }
+    }
+}
+
 @Composable
 internal fun DashboardScreen(
     people:List<StaffEntity>,
@@ -111,7 +139,6 @@ internal fun DashboardScreen(
     val vacations by staffVm.vacations.collectAsState()
     val overrides by staffVm.overrides.collectAsState()
     val inspections by uniformVm.history.collectAsState()
-    val briefingDate by briefingVm.day.collectAsState()
     val attendance by briefingVm.history.collectAsState()
     val briefingSessions by briefingVm.sessions.collectAsState()
     val checks by functionVm.checks.collectAsState()
@@ -120,6 +147,9 @@ internal fun DashboardScreen(
     val stats=remember(today,people,vacations,overrides,inspections,attendance,briefingSessions,checks,incidents) {
         DashboardStats.calculate(today,people,vacations,overrides,inspections,
             today,pe.lasflores.controlinterno.domain.BriefingRules.activeRecords(attendance,briefingSessions),checks,incidents)
+    }
+    val coverage = remember(today,people,vacations,overrides,inspections) {
+        UniformTodayCoverage.calculate(today,people,vacations,overrides,inspections)
     }
     val label=LocalDate.parse(today).format(
         DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM",Locale("es","PE"))
@@ -131,30 +161,27 @@ internal fun DashboardScreen(
         verticalArrangement=Arrangement.spacedBy(13.dp)
     ) {
         item {
-            Box(
-                Modifier.fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(listOf(
-                            LasFloresPalette.DeepForest,LasFloresPalette.Forest
-                        )),
-                        RoundedCornerShape(22.dp)
-                    ).padding(18.dp)
-            ) {
-                Row(verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                    Image(painterResource(R.drawable.las_flores_tulip),
-                        contentDescription=null,modifier=Modifier.size(72.dp))
-                    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Text("LAS FLORES",
-                            style=LasFloresBrandTitle,
-                            color=Color.White,fontWeight=FontWeight.Bold)
-                        Text("Control interno · Supervisión diaria",
-                            style=MaterialTheme.typography.bodyMedium,
-                            color=LasFloresPalette.BrandSoftText)
-                        Text(label,color=LasFloresPalette.NightChampagne,
-                            style=MaterialTheme.typography.labelLarge)
-                    }
-                }
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(label,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.tertiary)
+                Text("Panel de supervisión",style=MaterialTheme.typography.headlineMedium)
+                Text("Gestión operativa del personal",style=MaterialTheme.typography.bodyMedium,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item { UniformPriorityCard(coverage) { onOpen("uniformes") } }
+        item {
+            Text("Accesos rápidos",style=MaterialTheme.typography.titleLarge)
+        }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                DashboardAction("Pasar lista","briefings",onOpen,Modifier.weight(1f))
+                DashboardAction("Generar Excel","reportes",onOpen,Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                DashboardAction("Ver personal","personal",onOpen,Modifier.weight(1f))
+                DashboardAction("Revisar funciones","funciones",onOpen,Modifier.weight(1f))
             }
         }
         item { JourneyDashboardCard(journey,onJourneyOpen,{onOpen("notifications")}) }
@@ -212,27 +239,58 @@ internal fun DashboardScreen(
             }
         }
         item {
-            Text("Acciones rápidas",
-                style=MaterialTheme.typography.titleLarge)
-        }
-        item {
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                DashboardAction("Pasar lista","briefings",onOpen,Modifier.weight(1f))
-                DashboardAction("Revisar uniformes","uniformes",onOpen,Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                DashboardAction("Revisar funciones","funciones",onOpen,Modifier.weight(1f))
-                DashboardAction("Generar Excel","reportes",onOpen,Modifier.weight(1f))
-            }
-        }
-        item {
             Text("El resultado inicial de una inspección no desaparece al corregirse. "+
                 "Los trabajadores sin revisión no cuentan automáticamente como incumplimiento.",
                 style=MaterialTheme.typography.bodySmall,
                 color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun UniformPriorityCard(coverage: UniformTodayCoverage, onOpen: () -> Unit) {
+    Card(modifier=Modifier.fillMaxWidth(),
+        colors=CardDefaults.cardColors(containerColor=LasFloresPalette.Forest)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(painterResource(R.drawable.ic_lf_uniformes),contentDescription=null,
+                    tint=LasFloresPalette.NightChampagne,modifier=Modifier.size(30.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Uniformidad de hoy",style=MaterialTheme.typography.titleLarge,color=Color.White)
+                    Text("Avance de revisión del personal programado",style=MaterialTheme.typography.bodySmall,
+                        color=LasFloresPalette.BrandSoftText)
+                }
+            }
+            Text(coverage.percent?.let { "$it% revisado" } ?: "Sin personal programado",
+                style=MaterialTheme.typography.headlineLarge,color=LasFloresPalette.NightChampagne)
+            if(coverage.scheduled > 0) {
+                LinearProgressIndicator(progress={coverage.progress},
+                    modifier=Modifier.fillMaxWidth().height(8.dp),
+                    color=LasFloresPalette.Champagne,trackColor=LasFloresPalette.DrawerSelectedDark)
+            }
+            Text("${coverage.reviewed} de ${coverage.scheduled} revisiones finalizadas",
+                style=MaterialTheme.typography.bodyMedium,color=Color.White)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                UniformPriorityMetric(coverage.conforming,"Conformes",Modifier.weight(1f))
+                UniformPriorityMetric(coverage.observed,"Observados",Modifier.weight(1f))
+                UniformPriorityMetric(coverage.pending,"Sin finalizar",Modifier.weight(1f))
+            }
+            Text("Pendientes no equivalen a incumplimientos.",
+                style=MaterialTheme.typography.bodySmall,color=LasFloresPalette.BrandSoftText)
+            Button(onClick=onOpen,modifier=Modifier.fillMaxWidth(),
+                colors=ButtonDefaults.buttonColors(containerColor=LasFloresPalette.Champagne,
+                    contentColor=LasFloresPalette.DeepForest)) {
+                Text("Ir a revisión de hoy",style=MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UniformPriorityMetric(value: Int, label: String, modifier: Modifier) {
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Text(value.toString(),style=MaterialTheme.typography.headlineSmall,color=Color.White)
+        Text(label,style=MaterialTheme.typography.bodySmall,color=LasFloresPalette.BrandSoftText)
     }
 }
 

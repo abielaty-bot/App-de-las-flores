@@ -26,6 +26,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
@@ -44,6 +47,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import pe.lasflores.controlinterno.R
@@ -52,11 +57,11 @@ internal data class AppDestination(
     val id:String,val title:String,@DrawableRes val icon:Int
 )
 
-private val destinations=listOf(
+internal val destinations=listOf(
     AppDestination("inicio","Inicio",R.drawable.ic_lf_home),
     AppDestination("personal","Personal",R.drawable.ic_lf_personal),
     AppDestination("briefings","Briefings",R.drawable.ic_lf_briefings),
-    AppDestination("uniformes","Uniformes",R.drawable.ic_lf_uniformes),
+    AppDestination("uniformes","Uniformidad",R.drawable.ic_lf_uniformes),
     AppDestination("celulares","Celulares",R.drawable.ic_lf_phone),
     AppDestination("operativo","Control operativo",R.drawable.ic_lf_funciones),
     AppDestination("funciones","Funciones",R.drawable.ic_lf_funciones),
@@ -78,6 +83,48 @@ internal val workspaces=listOf(
     Workspace("administracion","Administración","Configuración, datos y mantenimiento",R.drawable.ic_lf_settings,listOf("settings","backups","updates"))
 )
 internal fun workspaceFor(screen:String)=workspaces.firstOrNull{screen==it.id||screen in it.modules}
+
+internal val primaryNavigationIds = listOf("inicio", "uniformes", "briefings", "reportes")
+internal fun primaryNavigationSelection(screen: String): String =
+    if (screen in primaryNavigationIds) screen else "more"
+
+internal fun appBackDestination(screen: String): String =
+    if (screen in primaryNavigationIds) "inicio"
+    else workspaceFor(screen)?.takeIf { it.id != screen }?.id ?: "inicio"
+
+@Composable
+private fun PremiumBottomNavigation(screen: String, onNavigate: (String) -> Unit, onMore: () -> Unit) {
+    val dark = LocalLasFloresDark.current
+    val selected = primaryNavigationSelection(screen)
+    val entries = primaryNavigationIds.map { id ->
+        destinations.first { it.id == id }.let {
+            if (id == "uniformes") it.copy(title = "Uniformidad")
+            else if (id == "briefings") it.copy(title = "Briefing") else it
+        }
+    } + AppDestination("more", "Más", R.drawable.ic_lf_more)
+    NavigationBar(
+        containerColor = if (dark) LasFloresPalette.NightSurface else LasFloresPalette.Forest,
+        contentColor = LasFloresPalette.NightText,
+        tonalElevation = 0.dp
+    ) {
+        entries.forEach { item ->
+            NavigationBarItem(
+                selected = selected == item.id,
+                onClick = { if (item.id == "more") onMore() else onNavigate(item.id) },
+                icon = { Icon(painterResource(item.icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
+                label = { Text(item.title, fontSize = 11.sp, lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 2) },
+                alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = LasFloresPalette.DeepForest,
+                    selectedTextColor = LasFloresPalette.NightChampagne,
+                    indicatorColor = LasFloresPalette.Champagne,
+                    unselectedIconColor = LasFloresPalette.BrandSoftText,
+                    unselectedTextColor = LasFloresPalette.BrandSoftText
+                )
+            )
+        }
+    }
+}
 @Composable
 internal fun WorkspaceScreen(id:String,onNavigate:(String)->Unit){
     val w=workspaces.firstOrNull{it.id==id}?:return
@@ -106,7 +153,7 @@ internal fun LasFloresAppShell(screen:String,onNavigate:(String)->Unit,unreadNot
     val title=destinations.firstOrNull{it.id==screen}?.title?:workspaceFor(screen)?.title?:"Las Flores"
     val dark=LocalLasFloresDark.current
     BackHandler(enabled=drawer.isOpen || screen!="inicio") {
-        if(drawer.isOpen)scope.launch{drawer.close()} else onNavigate(workspaceFor(screen)?.takeIf{it.id!=screen}?.id?:"inicio")
+        if(drawer.isOpen)scope.launch{drawer.close()} else onNavigate(appBackDestination(screen))
     }
     BoxWithConstraints(Modifier.fillMaxSize()){
         val drawerWidth=minOf(340.dp,maxWidth*0.68f).coerceAtLeast(minOf(240.dp,maxWidth))
@@ -142,6 +189,7 @@ internal fun LasFloresAppShell(screen:String,onNavigate:(String)->Unit,unreadNot
                 }
             }) {
             Scaffold(containerColor=MaterialTheme.colorScheme.background,
+                bottomBar={PremiumBottomNavigation(screen,onNavigate,{scope.launch{drawer.open()}})},
                 topBar={Column{
                     if(screen=="incidentes")Row(Modifier.fillMaxWidth().background(LasFloresPalette.Forest)
                         .padding(horizontal=16.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,

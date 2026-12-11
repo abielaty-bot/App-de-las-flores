@@ -48,13 +48,18 @@ fun LasFloresScreen(
     phoneVm:PhoneViewModel
 ) {
     var screen by rememberSaveable{mutableStateOf("inicio")}
+    var uniformEntryRequest by rememberSaveable { mutableStateOf(0) }
+    val navigate: (String) -> Unit = { destination ->
+        if (destination == "uniformes" && screen != destination) uniformEntryRequest++
+        screen = destination
+    }
     LaunchedEffect(openUpdates){if(openUpdates>0)screen="updates"}
     val journeyState by journey.state.collectAsState()
     var requestedDate by remember{mutableStateOf<JourneyNavigation?>(null)}
     val openJourney:(JourneyNavigation)->Unit={route->
         when(route.module){
             "briefings"->briefingVm.openFromJourney(route.dateIso,route.sessionSlot,route.taskKey.startsWith("inform:"))
-            "uniformes"->uniformVm.setDate(route.dateIso)
+            "uniformes"->{uniformVm.setDate(route.dateIso);uniformEntryRequest++}
             "celulares"->phoneVm.setDate(route.dateIso)
             "funciones"->functionVm.setDate(route.dateIso)
             "personal","reportes","operativo"->requestedDate=route
@@ -129,7 +134,7 @@ fun LasFloresScreen(
         typography=LasFloresTypography,
         shapes=LasFloresShapes
     ) {
-        LasFloresAppShell(screen=screen,onNavigate={screen=it},unreadNotifications=journeyState.notifications.count{it.readAtMillis==null}) {
+        LasFloresAppShell(screen=screen,onNavigate=navigate,unreadNotifications=journeyState.notifications.count{it.readAtMillis==null}) {
             val message=when(screen) {
                 "personal"->personalStatus
                 "uniformes"->uniformStatus
@@ -156,9 +161,9 @@ fun LasFloresScreen(
                 }
                 holder.SaveableStateProvider(screen) {
                     when(screen) {
-                        "equipo","servicio","calidad","inteligencia","administracion","jornada"->WorkspaceScreen(screen){screen=it}
+                        "equipo","servicio","calidad","inteligencia","administracion","jornada"->WorkspaceScreen(screen,navigate)
                         "personal"->StaffManagementScreen(people,vm,requestedDate?.takeIf{it.module=="personal"}?.dateIso,{requestedDate=null},reportRepository,uniformVm)
-                        "uniformes"->UniformScreen(people,uniformVm,vm)
+                        "uniformes"->UniformScreen(people,uniformVm,vm,inspectionRequest=uniformEntryRequest)
                         "celulares"->PhoneScreen(people,vm,phoneVm)
                         "briefings"->BriefingScreen(briefingVm,vm)
                         "operativo"->OperationalScreen(requestedDate?.takeIf{it.module=="operativo"},{requestedDate=null})
@@ -180,7 +185,10 @@ fun LasFloresScreen(
                         )
                         "updates"->UpdateScreen(updateVm)
                         else->DashboardScreen(people,vm,uniformVm,
-                            briefingVm,functionVm,incidentVm,journey,openJourney){screen=it}
+                            briefingVm,functionVm,incidentVm,journey,openJourney){
+                            if(it=="uniformes") uniformVm.today()
+                            navigate(it)
+                        }
                     }
                 }
             }
