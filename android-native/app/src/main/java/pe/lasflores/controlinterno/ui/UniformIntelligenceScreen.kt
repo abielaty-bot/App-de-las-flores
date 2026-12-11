@@ -235,7 +235,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
             }
         }
         if(!reportOnly)item{
-            Button(enabled=valid&&rows.isNotEmpty(),onClick={
+            Button(enabled=valid&&error.isBlank()&&rows.isNotEmpty(),onClick={
                 exportSheets=UniformIntelligence.export(s,rows,names,start.toString()+" — "+end.toString())
                 launcher.launch("Uniform_Intelligence.xlsx")
             },modifier=Modifier.fillMaxWidth()){Text("Exportar historial detallado (Excel)")}

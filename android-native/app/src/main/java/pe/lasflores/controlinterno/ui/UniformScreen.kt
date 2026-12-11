@@ -84,6 +84,10 @@ internal fun nextUniformWorker(currentId:String, candidates:List<UniformNavigati
     return ordered.firstOrNull{it.id!=currentId && it.canOpen && it.pending}?.id
         ?: candidates.drop(if(index<0)0 else index+1).firstOrNull{it.id!=currentId && it.canOpen}?.id
 }
+/** Mantiene abierta una revisión recién cerrada aunque deje de coincidir con Pendientes. */
+internal fun keepFinalizedReviewOpen(filter:String,expandedId:String,id:String,scheduled:Boolean,workflow:String?,noReview:Boolean):Boolean =
+    filter=="pending" && expandedId==id && scheduled && workflow=="FINALIZED" && !noReview
+
 private data class WorkerInspection(val staff:StaffEntity,val inspection:UniformInspectionEntity?,
     val requirements:List<UniformRequirement>,val answers:Map<String,UniformAnswerEntity>,
     val status:String,val scheduled:Boolean,val scheduleStatus:String) {
@@ -127,7 +131,7 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
     val vacations by staffVm.vacations.collectAsState()
     val overrides by staffVm.overrides.collectAsState()
     val busy=saved=="Guardando…" || snapshot.dateIso!=dateIso
-    val rows=people.mapNotNull{staff->
+    val rows=remember(people,dateIso,vacations,overrides,validSnapshot,catalog,isNoReview){people.mapNotNull{staff->
         val inspection=validSnapshot.inspectionFor(staff.id)
         val scheduleStatus=StaffScheduleRules.status(staff,dateIso,vacations,overrides)
         val scheduled=StaffScheduleRules.isScheduled(scheduleStatus)
@@ -144,7 +148,7 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
             else -> "Sin revisar"
         }
         WorkerInspection(staff,inspection,requirements,answers,status,scheduled,scheduleStatus)
-    }
+    }}
     val coverage=remember(dateIso,people,vacations,overrides,validSnapshot.inspections) {
         UniformTodayCoverage.calculate(dateIso,people,vacations,overrides,validSnapshot.inspections)
     }
@@ -162,6 +166,10 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
             else -> 3
         }
     }
+    val kept=searched.firstOrNull{row->
+        keepFinalizedReviewOpen(filter,expandedId,row.staff.id,row.scheduled,row.inspection?.workflow,isNoReview)
+    }
+    val displayRows=if(kept!=null&&visible.none{it.staff.id==kept.staff.id})visible+kept else visible
     val listState=rememberLazyListState()
     val scope=rememberCoroutineScope()
     fun selectNext(row:WorkerInspection){
@@ -234,7 +242,7 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
             LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 items(listOf("all" to "Todos","pending" to "Pendientes","observed" to "Observados",
                     "ok" to "Conformes","not_scheduled" to "No programados")){(code,label)->
-                    FilterChip(selected=filter==code,onClick={filter=code},
+                    FilterChip(selected=filter==code,onClick={if(filter!=code)expandedId="";filter=code},
                         label={Text("$label · ${searched.count{matches(it,code)}}")})
                 }
             }
@@ -265,6 +273,7 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
                     }
                 }
             }
+            if(kept!=null)Text("Revisión finalizada abierta · No cuenta como pendiente.",style=MaterialTheme.typography.labelSmall)
             if(hideExempt)Text("Requisitos No aplica ocultos",style=MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Colaboradores · ${visible.size}",modifier=Modifier.weight(1f),
@@ -281,12 +290,12 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
             Row(Modifier.fillMaxSize().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 LazyColumn(Modifier.width(310.dp),state=listState,verticalArrangement=Arrangement.spacedBy(8.dp)){
                     item{controls()}
-                    items(visible,key={it.staff.id}){row->
+                    items(displayRows,key={it.staff.id}){row->
                         WorkerSummary(row,expandedId==row.staff.id,!isNoReview&&row.canOpen){expandedId=if(expandedId==row.staff.id)"" else row.staff.id}
                     }
-                    if(visible.isEmpty())item{Text("No hay colaboradores con estos filtros.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    if(displayRows.isEmpty())item{Text("No hay colaboradores con estos filtros.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
-                val selected=visible.firstOrNull{it.staff.id==expandedId}
+                val selected=displayRows.firstOrNull{it.staff.id==expandedId}
                 LazyColumn(Modifier.weight(1f).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     if(selected!=null && selected.canOpen && !isNoReview)item{showChecklist(selected)}
                     else item{Text("Selecciona un trabajador.")}
@@ -296,7 +305,7 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
             LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(12.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
                 item{controls()}
-                items(visible,key={it.staff.id}){row->
+                items(displayRows,key={it.staff.id}){row->
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                         WorkerSummary(row,expandedId==row.staff.id,!isNoReview&&row.canOpen){
                             expandedId=if(expandedId==row.staff.id)"" else row.staff.id
@@ -304,7 +313,7 @@ fun UniformInspectionScreen(people: List<StaffEntity>, vm: UniformViewModel, sta
                         if(expandedId==row.staff.id && row.canOpen && !isNoReview)showChecklist(row)
                     }
                 }
-                if(visible.isEmpty())item{Text("No hay colaboradores con estos filtros.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                if(displayRows.isEmpty())item{Text("No hay colaboradores con estos filtros.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
             }
         }
     }

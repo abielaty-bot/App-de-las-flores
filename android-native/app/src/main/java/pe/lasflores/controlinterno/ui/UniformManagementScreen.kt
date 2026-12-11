@@ -1,5 +1,6 @@
 package pe.lasflores.controlinterno.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +77,7 @@ fun UniformScreen(people: List<StaffEntity>, vm: UniformViewModel, staffVm: Staf
             lastInspectionRequest = inspectionRequest
         }
     }
+    BackHandler(enabled=section!="inspecciones"){section="inspecciones"}
     var secondaryMenu by remember { mutableStateOf(false) }
     val secondarySections=listOf("requisitos" to "Configurar requisitos","inteligencia" to "Inteligencia",
         "entregas" to "Entregas de materiales")

@@ -43,6 +43,19 @@ jobs:
           # Las variantes comparten exportación de esquemas Room: compilarlas secuencialmente.
           gradle --no-daemon --no-build-cache --no-parallel -Pksp.incremental=false :app:testDebugUnitTest :app:assembleDebug
           gradle --no-daemon --no-build-cache --no-parallel -Pksp.incremental=false :app:assembleRelease
+      - name: Android lint (debug)
+        run: gradle --no-daemon --no-build-cache --no-parallel -Pksp.incremental=false :app:lintDebug
+      - name: Upload unit test and lint reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: las-flores-android-validation
+          path: |
+            android-native/app/build/test-results/testDebugUnitTest/
+            android-native/app/build/reports/tests/testDebugUnitTest/
+            android-native/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: success()
         with:

@@ -1,5 +1,6 @@
 package pe.lasflores.controlinterno.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -97,12 +99,39 @@ internal data class PremiumReportPreview(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Serializa solo los parámetros de consulta, nunca registros del personal. */
+internal fun encodeReportSelection(selection:ReportSelection):String =
+    listOf(selection.period.name,selection.anchor.toString(),selection.staffId.orEmpty()).joinToString("\n")
+internal fun decodeReportSelection(encoded:String?):ReportSelection? = runCatching{
+    val parts=encoded?.split('\n',limit=3)?:return null
+    require(parts.size==3)
+    ReportSelection(ReportPeriod.valueOf(parts[0]),LocalDate.parse(parts[1]),parts[2].ifEmpty{null})
+}.getOrNull()
+
 @Composable
 fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:String?=null,onDateOpened:()->Unit={},uniformVm:UniformViewModel?=null) {
     val people by staffVm.staff.collectAsState()
     var ranking by rememberSaveable{mutableStateOf(false)}
-    if(ranking&&uniformVm!=null){UniformIntelligenceScreen(people,uniformVm,staffVm,onBack={ranking=false},reportOnly=true);return}
+    val state=rememberSaveableStateHolder()
+    LaunchedEffect(openDate){if(openDate!=null)ranking=false}
+    BackHandler(enabled=ranking){ranking=false}
+    if(ranking&&uniformVm!=null){
+        state.SaveableStateProvider("ranking"){
+            UniformIntelligenceScreen(people,uniformVm,staffVm,onBack={ranking=false},reportOnly=true)
+        }
+    }else{
+        state.SaveableStateProvider("general"){
+            GeneralReportContent(repository,staffVm,openDate,onDateOpened,
+                onRanking=if(uniformVm!=null)({ranking=true}) else null)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GeneralReportContent(repository:ReportRepository,staffVm:StaffViewModel,openDate:String?,
+    onDateOpened:()->Unit,onRanking:(()->Unit)?){
+    val people by staffVm.staff.collectAsState()
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     var periodName by rememberSaveable {mutableStateOf(ReportPeriod.WEEK.name)}
@@ -114,8 +143,8 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
     var workerQuery by rememberSaveable{mutableStateOf("")}
     var rankingExpanded by rememberSaveable{mutableStateOf(false)}
     var refresh by remember{mutableStateOf(0)}
-    var savedUri by remember{mutableStateOf<Uri?>(null)}
-    var savedLabel by remember{mutableStateOf("")}
+    var savedUriText by rememberSaveable{mutableStateOf<String?>(null)}
+    var savedLabel by rememberSaveable{mutableStateOf("")}
     var message by remember {mutableStateOf("Selecciona período y trabajador para preparar el reporte.")}
     val reportError = LocalErrorReporter.current
     LaunchedEffect(message) {
@@ -123,7 +152,7 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
     }
     var previewWorking by remember {mutableStateOf(false)}
     var exporting by remember {mutableStateOf(false)}
-    var pendingExport by remember {mutableStateOf<ReportSelection?>(null)}
+    var pendingExport by rememberSaveable {mutableStateOf<String?>(null)}
     val period=ReportPeriod.valueOf(periodName)
     val anchor=runCatching {LocalDate.parse(dateText)}.getOrNull()
     val selection=anchor?.let {ReportSelection(period,it,workerId)}
@@ -133,7 +162,7 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     ) { uri ->
-        val selected=pendingExport
+        val selected=decodeReportSelection(pendingExport)
         pendingExport=null
         if(uri!=null&&selected!=null) scope.launch {
             exporting=true
@@ -146,8 +175,11 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
                     output.use { ExcelWriter().write(workbook,it) }
                     workbook.sumOf {it.rows.size}
                 }
-                savedUri=uri
-                savedLabel=selected.subtitle
+                // Algunos proveedores no conceden permisos persistentes; el botón
+                // de compartir conserva su manejo explícito de errores.
+                runCatching{context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                savedUriText=uri.toString()
+                savedLabel=selected.subtitle+" · "+(selected.staffId?.let{id->people.firstOrNull{it.id==id}?.fullName?:id}?:"Todo el equipo")
                 message="Excel guardado correctamente ("+total+" filas de datos). Ya puedes compartirlo con administración."
             } catch(e:CancellationException){throw e} catch(e:Exception) {
                 message="Error al exportar: "+ErrorReportText.compact(e.message?:"comprueba el almacenamiento")
@@ -156,6 +188,7 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
     }
     LaunchedEffect(selection,refresh) {
         preview=null
+        previewWorking=false
         if(selection!=null) {
             previewWorking=true
             try {
@@ -307,19 +340,23 @@ fun ReportScreen(repository:ReportRepository,staffVm:StaffViewModel,openDate:Str
         item {
             Text("4. Exportar informes",style=MaterialTheme.typography.titleLarge)
             Text(selection?.subtitle?:"Selecciona un período válido",style=MaterialTheme.typography.bodySmall)
+            Text("El Excel se genera con los registros guardados al momento de exportar.",style=MaterialTheme.typography.bodySmall)
             Button(onClick={
                 if(selection!=null) {
-                    pendingExport=selection
+                    pendingExport=encodeReportSelection(selection)
                     picker.launch(selection.fileName())
                 }
-            },enabled=selection!=null&&!previewWorking&&!exporting,
+            },enabled=selection!=null&&!previewWorking&&!exporting&&pendingExport==null,
                 modifier=Modifier.fillMaxWidth()) {
                 Text(if(exporting)"Creando Excel…" else "Guardar reporte general (.xlsx)")
             }
-            if(uniformVm!=null)OutlinedButton(onClick={ranking=true},modifier=Modifier.fillMaxWidth()){
+            if(onRanking!=null)OutlinedButton(onClick=onRanking,enabled=!exporting&&pendingExport==null,modifier=Modifier.fillMaxWidth()){
                 Text("Generar ranking de uniformidad (Excel)")
             }
-            savedUri?.let{uri->
+            Text("El ranking especializado tiene sus propios filtros. El Excel general utiliza el período y trabajador elegidos aquí.",
+                style=MaterialTheme.typography.bodySmall)
+            savedUriText?.let{value->
+                val uri=Uri.parse(value)
                 OutlinedButton(onClick={
                     try{
                         val intent=Intent(Intent.ACTION_SEND).apply{
