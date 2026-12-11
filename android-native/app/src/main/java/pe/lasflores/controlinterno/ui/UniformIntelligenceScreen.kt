@@ -75,24 +75,28 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
     var dashboardRows by remember{mutableStateOf<List<UniformReportRow>?>(null)}
     var dashboardPeriod by remember{mutableStateOf("")}
     var savedDashboardUri by remember{mutableStateOf<android.net.Uri?>(null)}
+    var dashboardExporting by remember{mutableStateOf(false)}
     val dashboardLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){uri->
         val report=dashboardRows
         val label=dashboardPeriod
         if(uri!=null&&report!=null)scope.launch{
+            dashboardExporting=true
             try{withContext(Dispatchers.IO){context.contentResolver.openOutputStream(uri)?.use{UniformDashboard.write(report,label,it)}?:error("No se pudo abrir el archivo")};savedDashboardUri=uri;message="Dashboard de uniformidad guardado"}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(e:Exception){message="Error al exportar: "+e.message}
+            finally{dashboardExporting=false}
         }
     }
     fun move(delta:Long){anchor=when(period){"Semana"->date.plusWeeks(delta);"Mes"->date.plusMonths(delta);"Año"->date.plusYears(delta);else->date}.toString();selectedDay=""}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         item{
             if(onBack!=null)TextButton(onClick=onBack){Text(if(reportOnly)"‹ Volver" else "‹ Ficha integral")} else if(worker.isNotEmpty())TextButton(onClick={worker="";tab="Resumen";selectedDay=""}){Text("‹ Todos los trabajadores")}
-            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF321D28)),modifier=Modifier.fillMaxWidth()){
+            Card(colors=CardDefaults.cardColors(containerColor=LasFloresPalette.Forest),modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(if(reportOnly)"RANKING DE UNIFORMIDAD · EXCEL" else "UNIFORM INTELLIGENCE",color=Color(0xFFE8D1B1),style=MaterialTheme.typography.labelMedium)
+                    Text(if(reportOnly)"RANKING DE UNIFORMIDAD · EXCEL" else "UNIFORM INTELLIGENCE",color=LasFloresPalette.BrandSoftText,style=MaterialTheme.typography.labelMedium)
                     Text(if(worker.isEmpty())"Presentación del equipo" else names[worker]?:worker,color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                     Text(UniformIntelligence.label(metric.rate),color=Color.White,style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-                    Text("Conformidad inicial · "+metric.ok+" de "+metric.total+" inspecciones",color=Color(0xFFE8D1B1))
+                    Text("Conformidad inicial · "+metric.ok+" de "+metric.total+" inspecciones",color=LasFloresPalette.BrandSoftText)
                 }
             }
             LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){items(listOf("Semana","Mes","Año","Todo","Personalizado")){p->FilterChip(selected=period==p,onClick={period=p;selectedDay=""},label={Text(p)})}}
@@ -118,7 +122,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         }
         item{
-            Button(enabled=valid&&error.isBlank()&&(people.isNotEmpty()||rows.isNotEmpty()),onClick={
+            Button(enabled=valid&&error.isBlank()&&!dashboardExporting&&(people.isNotEmpty()||rows.isNotEmpty()),onClick={
                 val selected=people.filter{(it.isActive||rows.any{r->r.staffId==it.id})&&(worker.isEmpty()||it.id==worker)}
                 val roster=selected.map{p->UniformReportPerson(p.id,p.fullName,p.role)}+
                     rows.filter{r->selected.none{it.id==r.staffId}}.groupBy{it.staffId}.map{(id,items)->UniformReportPerson(id,names[id]?:id,items.maxBy{it.dateIso}.roleSnapshot)}
@@ -127,7 +131,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                 dashboardRows=UniformDashboard.summarize(roster,checks)
                 dashboardPeriod=if(period=="Todo")"Todo el historial" else start.toString()+" — "+end.toString()
                 dashboardLauncher.launch("Uniformidad_Las_Flores_"+(if(period=="Todo")"Historial" else start.toString()+"_"+end.toString())+".xlsx")
-            },modifier=Modifier.fillMaxWidth()){Text("Generar dashboard de uniformidad (Excel)")}
+            },modifier=Modifier.fillMaxWidth()){Text(if(dashboardExporting)"Generando Excel…" else "Generar dashboard de uniformidad (Excel)")}
             savedDashboardUri?.let{uri->
                 OutlinedButton(onClick={
                     try{
@@ -152,7 +156,7 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
                 Card(onClick={worker=id;tab="Resumen";selectedDay=""},modifier=Modifier.fillMaxWidth()){
                     Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){Text(names[id]?:id,fontWeight=FontWeight.Bold);Text(m.total.toString()+" inspecciones · "+m.observed+" observadas",style=MaterialTheme.typography.bodySmall)}
-                        Text(UniformIntelligence.label(m.rate),fontWeight=FontWeight.Bold);Text("  ›")
+                        Text(UniformIntelligence.label(m.rate),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary);Text("  ›")
                     }
                 }
             }
@@ -255,9 +259,12 @@ fun UniformIntelligenceScreen(people:List<StaffEntity>,vm:UniformViewModel,staff
 @Composable private fun IntelligenceTrend(months:List<Pair<String,UniformIntelligence.Metric>>){
     if(months.isEmpty())return
     val initial=MaterialTheme.colorScheme.primary
-    val final=semanticForeground("success")
+    val final=MaterialTheme.colorScheme.tertiary
     val grid=MaterialTheme.colorScheme.outlineVariant
-    Text("Inicial · Final",style=MaterialTheme.typography.labelSmall)
+    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Text("● Inicial",color=initial,style=MaterialTheme.typography.labelMedium)
+        Text("● Final",color=final,style=MaterialTheme.typography.labelMedium)
+    }
     Canvas(Modifier.fillMaxWidth().height(120.dp)){
         for(n in 0..4){val y=size.height*n/4;drawLine(grid,Offset(0f,y),Offset(size.width,y))}
         fun series(values:List<Double?>,color:Color){
