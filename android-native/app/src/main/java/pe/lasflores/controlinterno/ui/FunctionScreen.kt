@@ -36,6 +36,7 @@ import pe.lasflores.controlinterno.data.FunctionTaskEntity
 import pe.lasflores.controlinterno.data.FunctionEvidenceEntity
 import pe.lasflores.controlinterno.data.StaffEntity
 import pe.lasflores.controlinterno.domain.FunctionRules
+import pe.lasflores.controlinterno.domain.ActivityFunctionRules
 import pe.lasflores.controlinterno.domain.StaffScheduleRules
 
 @Composable
@@ -49,11 +50,11 @@ fun FunctionScreen(vm:FunctionViewModel,staffVm:StaffViewModel) {
     val events by vm.events.collectAsState()
     val day by vm.date.collectAsState()
     val message by vm.message.collectAsState()
-    var tab by rememberSaveable { mutableStateOf("diario") }
+    var tab by rememberSaveable { mutableStateOf("actividades") }
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding=PaddingValues(horizontal=12.dp,vertical=3.dp),
             horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            items(listOf("diario" to "Control diario", "mensual" to "Mensual",
+            items(listOf("actividades" to "Checklist", "kpi" to "KPIs", "diario" to "Zonas", "mensual" to "Mensual zonas",
                 "catalogo" to "Catálogo", "historial" to "Historial")) { (id,title) ->
                 FilterChip(selected=tab==id,onClick={tab=id},label={Text(title)})
             }
@@ -64,7 +65,9 @@ fun FunctionScreen(vm:FunctionViewModel,staffVm:StaffViewModel) {
                 else MaterialTheme.colorScheme.primary)
         when(tab) {
             "catalogo" -> FunctionCatalogPanel(vm,tasks)
-            "mensual" -> FunctionMonthlyPanel(checks,evidence,staff)
+            "mensual" -> FunctionMonthlyPanel(checks.filterNot { ActivityFunctionRules.isActivity(it.taskId) },evidence,staff)
+            "actividades" -> FunctionDailyPanel(vm,day,tasks,checks,evidence,staff,vacations,overrides,true)
+            "kpi" -> ActivityKpiPanel(checks,evidence,staff)
             "historial" -> FunctionHistoryPanel(checks,evidence,events,staff)
             else -> FunctionDailyPanel(vm,day,tasks,checks,evidence,staff,vacations,overrides)
         }
@@ -77,15 +80,18 @@ private fun FunctionDailyPanel(
     checks:List<FunctionCheckEntity>,evidence:List<FunctionEvidenceEntity>,
     people:List<StaffEntity>,
     vacations:List<pe.lasflores.controlinterno.data.StaffVacationEntity>,
-    overrides:List<pe.lasflores.controlinterno.data.StaffDayOverrideEntity>
+    overrides:List<pe.lasflores.controlinterno.data.StaffDayOverrideEntity>,
+    granular:Boolean=false
 ) {
     var area by rememberSaveable { mutableStateOf(FunctionRules.AREAS.first()) }
     var assigning by remember { mutableStateOf<FunctionTaskEntity?>(null) }
+    var batch by remember { mutableStateOf(false) }
+    var zone by rememberSaveable(area,granular) { mutableStateOf("") }
     var reviewing by remember { mutableStateOf<FunctionCheckEntity?>(null) }
     var correcting by remember { mutableStateOf<FunctionCheckEntity?>(null) }
     var voiding by remember { mutableStateOf<FunctionCheckEntity?>(null) }
     var photoCheck by remember { mutableStateOf<FunctionCheckEntity?>(null) }
-    val dateRecords=checks.filter { it.dateIso==day && it.voidedAtMillis==null }
+    val dateRecords=checks.filter { it.dateIso==day && it.voidedAtMillis==null && ActivityFunctionRules.isActivity(it.taskId)==granular }
     val total=FunctionRules.summarize(dateRecords,evidence)
     val dayStaff=remember(people,vacations,overrides,day) {
         people.filter {
@@ -94,13 +100,15 @@ private fun FunctionDailyPanel(
             )
         }
     }
-    val displayTasks=tasks.filter { it.area==area && it.isActive }
-    val visible=dateRecords.filter { it.areaSnapshot==area }
+    val areaTasks=tasks.filter { it.area==area && ActivityFunctionRules.isActivity(it.id)==granular }
+    val zones=areaTasks.map { it.label.substringBefore(" · ") }.distinct()
+    val displayTasks=areaTasks.filter { it.isActive && (!granular || zone.isBlank() || it.label.substringBefore(" · ")==zone) }
+    val visible=dateRecords.filter { it.areaSnapshot==area && (!granular || zone.isBlank() || it.taskLabelSnapshot.substringBefore(" · ")==zone) }
 
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(14.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Control de funciones",style=MaterialTheme.typography.headlineSmall,
+            Text(if(granular) "Checklist de actividades" else "Control por zona",style=MaterialTheme.typography.headlineSmall,
                 fontWeight=FontWeight.Bold)
             Text("Asigna tareas y verifica lo realizado; no se evalúa lo no asignado.",
                 style=MaterialTheme.typography.bodySmall)
@@ -133,6 +141,16 @@ private fun FunctionDailyPanel(
                     FilterChip(selected=area==value,onClick={area=value},label={Text(value)})
                 }
             }
+            if(granular) {
+                val installed=tasks.count { ActivityFunctionRules.isActivity(it.id) }
+                if(installed<65) Button(onClick={vm.installActivityCatalog()}) { Text("Instalar catálogo de 65 actividades") }
+                Text("Las actividades condicionadas se activan en Catálogo después de validarlas. No se crean evaluaciones automáticamente.",style=MaterialTheme.typography.bodySmall)
+                LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    item { FilterChip(selected=zone.isBlank(),onClick={zone=""},label={Text("Todas")}) }
+                    items(zones) { z -> FilterChip(selected=zone==z,onClick={zone=z},label={Text(z)}) }
+                }
+                Button(enabled=zone.isNotBlank() && displayTasks.isNotEmpty(),onClick={batch=true}) { Text("Asignar checklist de zona") }
+            }
             Text("Tareas disponibles · "+area,style=MaterialTheme.typography.bodySmall)
             if (displayTasks.isEmpty()) Text("Sin tareas activas: agrégalas en Catálogo.")
         }
@@ -145,8 +163,8 @@ private fun FunctionDailyPanel(
         }
         item {
             Text("Asignaciones de hoy ("+visible.size+")",fontWeight=FontWeight.Bold)
-            Text("Quien se retira temprano debe completar su función antes de salir. " +
-                "Guarda la foto y confirma su envío al grupo de funciones.",
+            Text("Antes de retirarse, completa lo exigible sin interrumpir el servicio. " +
+                "Los pendientes no evaluados no cuentan como faltas. Guarda la evidencia si corresponde.",
                 style=MaterialTheme.typography.bodySmall)
         }
         items(visible,key={it.id}) { item ->
@@ -192,6 +210,7 @@ private fun FunctionDailyPanel(
                 style=MaterialTheme.typography.bodySmall)
         }
     }
+    if(batch) ActivityBatchDialog(displayTasks,dayStaff,dateRecords,onDismiss={batch=false},onSave={ids,person->vm.assignActivityBatch(ids,person);batch=false})
     assigning?.let { task ->
         FunctionAssignDialog(
             task,day,dayStaff,dateRecords,
