@@ -1,0 +1,10 @@
+<resources>
+    <!-- Atributo de navegación disponible desde Android 8.1 (API 27). -->
+    <style name="Theme.LasFlores" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/las_flores_ivory</item>
+        <item name="android:statusBarColor">@color/las_flores_burgundy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/las_flores_ivory</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -5,8 +5,8 @@
         <item name="android:windowBackground">@color/las_flores_ivory</item>
         <item name="android:statusBarColor">@color/las_flores_burgundy</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">@color/las_flores_ivory</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <!-- API 26: los iconos claros requieren un fondo oscuro. -->
+        <item name="android:navigationBarColor">@color/las_flores_burgundy</item>
     </style>
     <style name="Theme.LasFlores.Starting" parent="Theme.LasFlores">
         <item name="android:statusBarColor">@color/las_flores_ivory</item>

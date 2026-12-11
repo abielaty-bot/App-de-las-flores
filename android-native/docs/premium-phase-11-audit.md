@@ -34,3 +34,6 @@ Usar dispositivo de prueba, APK preview o copia de seguridad JSON verificada, nu
 
 ## Límites
 CI local JVM y lint no sustituyen instrumentación Android ni pruebas de dispositivo. No existe suite androidTest en la base auditada. Las advertencias de APIs obsoletas de Kotlin/Java y acciones CI se registraron; no se modifican dependencias por un aviso no bloqueante. Los exportadores especializados mantienen sus filtros y lógica; la restauración de sus solicitudes de exportación durante muerte del proceso requiere prueba adicional.
+
+## Corrección posterior al primer lintDebug
+CI 48833417917: pruebas unitarias, validación SQL, assembleDebug y assembleRelease correctos; lintDebug falló con 2 errores, 41 advertencias y 9 sugerencias. El primer error reportado es NewApi en values-night/themes.xml: windowLightNavigationBar requiere API 27. El mismo atributo estaba presente en values/themes.xml. Se separan ambos temas con calificadores v27 y se usa fondo oscuro en la barra de navegación de API 26, también en la configuración dinámica. No se modifica minSdk=26, ni se suprime Lint. La comprobación del nuevo commit sigue pendiente; fase 12 bloqueada hasta validar.

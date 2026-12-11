@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import android.app.Activity
+import android.os.Build
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
@@ -115,12 +116,14 @@ fun LasFloresScreen(
             @Suppress("DEPRECATION")
             window.statusBarColor = LasFloresPalette.DeepForest.toArgb()
             @Suppress("DEPRECATION")
-            window.navigationBarColor =
-                if(darkTheme) LasFloresPalette.NightBackground.toArgb()
-                else LasFloresPalette.Ivory.toArgb()
+            window.navigationBarColor = when {
+                darkTheme -> LasFloresPalette.NightBackground.toArgb()
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 -> LasFloresPalette.DeepForest.toArgb()
+                else -> LasFloresPalette.Ivory.toArgb()
+            }
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
             }
         }
     }
