@@ -78,7 +78,7 @@ jobs:
           cd dist
           sha256sum las-flores-beta.apk > las-flores-beta.apk.sha256
       - name: Verificar certificado de la versión anterior
-        if: env.LF_RELEASE_TAG == 'android-beta-v40008' || env.LF_RELEASE_TAG == 'android-beta-v40014' || env.LF_RELEASE_TAG == 'android-beta-v40015' || env.LF_RELEASE_TAG == 'android-beta-v40016' || env.LF_RELEASE_TAG == 'android-beta-v40017' || env.LF_RELEASE_TAG == 'android-beta-v40018' || env.LF_RELEASE_TAG == 'android-beta-v40019' || env.LF_RELEASE_TAG == 'android-beta-v40020' || env.LF_RELEASE_TAG == 'android-beta-v40021' || env.LF_RELEASE_TAG == 'android-beta-v40022' || env.LF_RELEASE_TAG == 'android-beta-v40023' || env.LF_RELEASE_TAG == 'android-beta-v40024' || env.LF_RELEASE_TAG == 'android-beta-v40025' || env.LF_RELEASE_TAG == 'android-beta-v40026' || env.LF_RELEASE_TAG == 'android-beta-v40027' || env.LF_RELEASE_TAG == 'android-beta-v40028' || env.LF_RELEASE_TAG == 'android-beta-v40029' || env.LF_RELEASE_TAG == 'android-beta-v40030' || env.LF_RELEASE_TAG == 'android-beta-v40031' || env.LF_RELEASE_TAG == 'android-beta-v40032' || env.LF_RELEASE_TAG == 'android-beta-v40034' || env.LF_RELEASE_TAG == 'android-beta-v40037'
+        if: env.LF_RELEASE_TAG == 'android-beta-v40008' || env.LF_RELEASE_TAG == 'android-beta-v40014' || env.LF_RELEASE_TAG == 'android-beta-v40015' || env.LF_RELEASE_TAG == 'android-beta-v40016' || env.LF_RELEASE_TAG == 'android-beta-v40017' || env.LF_RELEASE_TAG == 'android-beta-v40018' || env.LF_RELEASE_TAG == 'android-beta-v40019' || env.LF_RELEASE_TAG == 'android-beta-v40020' || env.LF_RELEASE_TAG == 'android-beta-v40021' || env.LF_RELEASE_TAG == 'android-beta-v40022' || env.LF_RELEASE_TAG == 'android-beta-v40023' || env.LF_RELEASE_TAG == 'android-beta-v40024' || env.LF_RELEASE_TAG == 'android-beta-v40025' || env.LF_RELEASE_TAG == 'android-beta-v40026' || env.LF_RELEASE_TAG == 'android-beta-v40027' || env.LF_RELEASE_TAG == 'android-beta-v40028' || env.LF_RELEASE_TAG == 'android-beta-v40029' || env.LF_RELEASE_TAG == 'android-beta-v40030' || env.LF_RELEASE_TAG == 'android-beta-v40031' || env.LF_RELEASE_TAG == 'android-beta-v40032' || env.LF_RELEASE_TAG == 'android-beta-v40034' || env.LF_RELEASE_TAG == 'android-beta-v40037' || env.LF_RELEASE_TAG == 'android-beta-v40039'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -127,6 +127,8 @@ jobs:
             PREVIOUS_TAG=android-beta-v40032
           elif [[ "$LF_RELEASE_TAG" == "android-beta-v40037" ]]; then
             PREVIOUS_TAG=android-beta-v40036
+          elif [[ "$LF_RELEASE_TAG" == "android-beta-v40039" ]]; then
+            PREVIOUS_TAG=android-beta-v40037
           fi
           gh release download "$PREVIOUS_TAG" --dir dist/previous --pattern 'las-flores-beta.apk*'
           (cd dist/previous && sha256sum -c las-flores-beta.apk.sha256)
@@ -138,6 +140,13 @@ jobs:
           NEW_CERT="$(certificate dist/las-flores-beta.apk)"
           test -n "$PREVIOUS_CERT"
           test "$PREVIOUS_CERT" = "$NEW_CERT"
+          if [[ "$LF_RELEASE_TAG" == "android-beta-v40039" ]]; then
+            AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+            META="$("$AAPT" dump badging dist/las-flores-beta.apk | grep '^package:')"
+            [[ "$META" == *"name='pe.lasflores.controlinterno.beta'"* && "$META" == *"versionCode='40039'"* && "$META" == *"versionName='4.0039'"* ]]
+            (cd dist && sha256sum -c las-flores-beta.apk.sha256)
+            echo "Certificado, paquete, versión y SHA-256 verificados para 4.0039"
+          fi
           rm -f "$LF_KEYSTORE_PATH"
       - name: Habilitar KVM para la prueba de actualización
         if: env.LF_RELEASE_TAG == 'android-beta-v40008' || env.LF_RELEASE_TAG == 'android-beta-v40021' || env.LF_RELEASE_TAG == 'android-beta-v40022' || env.LF_RELEASE_TAG == 'android-beta-v40024' || env.LF_RELEASE_TAG == 'android-beta-v40025' || env.LF_RELEASE_TAG == 'android-beta-v40026' || env.LF_RELEASE_TAG == 'android-beta-v40027' || env.LF_RELEASE_TAG == 'android-beta-v40028' || env.LF_RELEASE_TAG == 'android-beta-v40029' || env.LF_RELEASE_TAG == 'android-beta-v40030' || env.LF_RELEASE_TAG == 'android-beta-v40031' || env.LF_RELEASE_TAG == 'android-beta-v40032' || env.LF_RELEASE_TAG == 'android-beta-v40034'
@@ -243,6 +252,9 @@ jobs:
             fi
             if [[ "$LF_RELEASE_TAG" == "android-beta-v40037" ]]; then
               NOTES=$(printf '%s\n' '## Reporte de uniformidad' '- Excel con Dashboard, Evaluaciones, KPI, barras horizontales y ranking recalculable.' '- Solo cuentan inspecciones finalizadas con resultado válido. Descansos, ausencias y días sin revisión no penalizan.' '- Sin inspecciones: sin evaluación; aviso configurable de pocas revisiones.' '- Ajustes manuales justificados y opción de compartir el Excel.' '- Room v13 sin migración. Exporta un respaldo y actualiza sin desinstalar.')
+            fi
+            if [[ "$LF_RELEASE_TAG" == "android-beta-v40039" ]]; then
+              NOTES=$(printf '%s\n' '## Rediseño premium 4.0039' '- Nueva identidad verde bosque, marfil y champán; navegación principal con Inicio, Uniformidad, Briefing y Reportes.' '- Uniformidad: cobertura diaria, filtros, revisión rápida, historial individual y navegación mejorada.' '- Briefings: asistencia, comunicación pendiente e historial.' '- Reportes: indicadores, filtros por fecha y trabajador, Excel general y ranking de uniformidad.' '- Conserva Room v13 y los módulos existentes. Pruebas unitarias, Android Lint y actualización de prueba desde 4.0037 superadas en el candidato.' 'Antes de actualizar, exporta un respaldo JSON. Instala encima de la versión anterior sin desinstalar.')
             fi
             gh release create "$LF_RELEASE_TAG" \
               --target "$GITHUB_SHA" \
